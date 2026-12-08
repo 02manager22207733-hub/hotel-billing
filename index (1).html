@@ -1,0 +1,2500 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>團體帳單系統</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 櫃檯每天用的工作工具，安靜、字大、好按
+   IDEA: 跟桌面版一樣：左邊飯店、中間一張 A4 帳單、右邊設定方框
+   PICTURE: A4 帳單本身就是畫面主角
+   COLOUR and TYPE: 藍綠主色＋珊瑚（金額）＋米黃（提醒），Noto Sans TC
+   LAYOUT: 上方分頁列；帳單分頁三欄，窄螢幕改成上下排 */
+:root{color-scheme:light;--bg:#f6f5f2;--panel:#fff;--ink:#444c56;--muted:#626a72;--line:#e6e5e1;--accent:#5e8a8d;--accent-soft:#e7f0f0;--coral:#de765c;--coral-dark:#be5c44;--cream:#fbf3da;--cream-dark:#a07424;--danger:#c86258}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.btn{border:0;border-radius:10px;padding:8px 16px;min-height:40px;background:var(--accent-soft);color:var(--accent);cursor:pointer;font-weight:700;white-space:nowrap}
+.btn:hover{filter:brightness(.97)}.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.pri{background:var(--accent);color:#fff}.btn.on{background:var(--accent);color:#fff}.btn.coral{background:var(--coral);color:#fff}
+.btn.sm{min-height:34px;padding:4px 12px}.btn:disabled{opacity:.45;cursor:default}
+input[type=text],input[type=number],input[type=password],select,textarea{border:1px solid #d6d4cf;border-radius:8px;background:#fcfcfb;padding:6px 10px;min-height:38px;width:100%}
+textarea{resize:vertical}
+label.chk{display:inline-flex;align-items:center;gap:8px;cursor:pointer;min-height:38px}
+label.chk input{width:18px;height:18px;accent-color:var(--accent)}
+.muted{color:var(--muted)}.small{font-size:14px}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;flex-wrap:wrap}
+.brand{font-weight:700;font-size:20px;color:var(--accent);margin-right:6px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:0;background:transparent;border-radius:10px;padding:6px 14px;cursor:pointer;text-align:left;line-height:1.2}
+.tab b{display:block;font-size:16px}.tab span{font-size:12px;color:var(--muted)}
+.tab.on{background:var(--accent)}.tab.on b,.tab.on span{color:#fff}
+.tab:disabled{opacity:.45;cursor:default}
+.tools{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.who{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;background:var(--cream);color:var(--cream-dark);font-weight:700;cursor:pointer;border:0;min-height:38px}
+.zoom{display:inline-flex;align-items:center;gap:4px}.zoom output{min-width:52px;text-align:center;font-size:14px}
+.sync{font-size:13px;color:var(--muted)}.sync.bad{color:var(--danger);font-weight:700}
+</style>
+<header class="top">
+  <div class="brand">團體帳單系統</div>
+  <nav class="tabs" id="tabs">
+    <button class="tab" data-tab="data"><b>資料存放</b><span>Excel・飯店・設定</span></button>
+    <button class="tab on" data-tab="group"><b>團體帳單</b><span>旅行社團體</span></button>
+    <button class="tab" data-tab="domestic"><b>國旅帳單</b><span>訂金單</span></button>
+    <button class="tab" data-tab="student"><b>學生團帳單</b><span>訂金單</span></button>
+    <button class="tab" data-tab="fit"><b>散客帳單</b><span>訂金單</span></button>
+  </nav>
+  <div class="tools" id="tools">
+    <span class="sync" id="sync">連線中…</span>
+    <button class="who" id="whoBtn" title="今日使用者">👤 <span id="whoName">選擇使用者</span></button>
+    <button class="btn sm" id="undoBtn" title="復原（Ctrl+Z）">↶ 復原</button>
+    <span class="zoom"><button class="btn sm" id="zOut" aria-label="縮小">－</button><output id="zVal">100%</output><button class="btn sm" id="zIn" aria-label="放大">＋</button></span>
+    <button class="btn" id="previewBtn">預覽列印</button>
+    <button class="btn pri" id="printBtn" title="下載 PDF，打開後自動跳出列印畫面">🖨 列印</button>
+  </div>
+</header>
+
+<style>
+.view{display:none}.view.on{display:block}
+.gwrap{display:grid;grid-template-columns:auto auto minmax(320px,1fr);gap:14px;padding:14px;align-items:start}
+.hotels{display:flex;flex-direction:column;gap:8px;position:sticky;top:84px}
+.hotels .btn{writing-mode:vertical-rl;text-orientation:upright;letter-spacing:3px;padding:14px 8px;min-height:0;line-height:1.1;font-size:17px}
+.paperbox{overflow:auto;max-height:calc(100vh - 100px);max-width:calc(100vw - 220px);background:#e9e8e4;border-radius:14px;padding:16px;position:sticky;top:84px}
+.paperwrap{position:relative;margin:0 auto;box-shadow:0 2px 14px rgba(0,0,0,.12);background:#fff}
+.paperwrap canvas{display:block}
+.editor{position:absolute;z-index:5;border:2px solid var(--accent);border-radius:6px;padding:2px 6px;background:#fffef6;font-size:14px}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(300px,1fr));gap:14px;align-items:start}
+.cols>div{min-height:80px;border-radius:16px}
+.cols>.dropzone{outline:2px dashed var(--accent);outline-offset:4px}
+.cols .reset{grid-column:1/-1;justify-self:end}
+.grip{cursor:grab;color:var(--muted);font-size:18px;line-height:1;padding:0 2px;user-select:none;margin-left:-4px}
+.card.dragging{opacity:.45}
+@media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px 14px}
+.card h3{margin:0 0 10px;font-size:16px;display:flex;align-items:center;gap:8px}
+.card h3::before{content:"";width:4px;height:16px;border-radius:2px;background:currentColor}
+.card h3,.card h3.c-accent,.card h3.c-coral,.card h3.c-cream,.card h3.c-muted{color:var(--coral-dark)}
+input.n2{width:62px!important;flex:none;text-align:center}
+.tiny{font-size:13px}label.chk.tiny{min-height:28px;gap:6px;margin-top:2px}label.chk.tiny input{width:15px;height:15px}
+.warn{margin-left:auto;border:0;background:none;color:var(--danger);font-size:20px;cursor:pointer;display:none;min-height:30px}
+.warn.on{display:inline-block}
+.grid{display:grid;grid-template-columns:6.8em minmax(0,1fr);gap:8px 10px;align-items:center}
+.grid>.lbl{color:var(--muted);font-size:15px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.nights .row{display:grid;grid-template-columns:8.5em minmax(0,1fr);margin-bottom:6px}
+.cols>div>.card+.card{margin-top:14px}
+.stu{display:grid;grid-template-columns:4em repeat(4,minmax(0,1fr));gap:6px;align-items:center;margin-top:8px}
+.stu .h{font-size:13px;color:var(--muted);text-align:center}
+.linesum{font-size:15px;margin:10px 0 8px}
+.result{display:none!important;white-space:pre-wrap;font-size:14px;background:#f7f8f7;border-radius:10px;padding:10px;margin-top:10px;max-height:240px;overflow:auto}
+.result:empty{display:none}
+@media(max-width:800px){.hotels .btn{writing-mode:horizontal-tb;letter-spacing:0;padding:10px 14px}}
+@media(max-width:1300px){.gwrap{grid-template-columns:auto minmax(0,1fr)}.gwrap>.cols{grid-column:1/-1}}
+@media(max-width:800px){.gwrap{grid-template-columns:minmax(0,1fr)}.hotels{flex-direction:row;flex-wrap:wrap;position:static}.paperbox{position:static;max-height:none;max-width:none}}
+</style>
+<main>
+<section class="view on" id="v-bill">
+  <div class="gwrap">
+    <div class="hotels" id="hotelBtns"></div>
+    <div class="paperbox" id="paperBox"><div class="paperwrap" id="paperWrap"><canvas id="paper"></canvas></div></div>
+    <div class="cols" id="cols"><div id="colA"></div><div id="colB"></div><button class="btn sm reset" data-a="resetLayout" title="右邊方框恢復原本的排列">↺ 恢復預設排列</button></div>
+  </div>
+</section>
+
+<style>
+.dwrap{padding:14px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;align-items:stretch;max-width:1600px}
+.dwrap>.card{grid-column:span 4}.dwrap>.card.wide1{grid-column:span 4}.dwrap>.card.wide2{grid-column:span 8}
+.dwrap .grid{grid-template-columns:auto 160px;justify-content:start}
+.dwrap .grid input[type=password],#hotelForm input{width:100%}
+#hotelForm{grid-template-columns:6.5em minmax(0,1fr)!important;justify-content:stretch!important}
+@media(max-width:1250px){.dwrap>.card,.dwrap>.card.wide1,.dwrap>.card.wide2{grid-column:span 6}}
+@media(max-width:760px){.dwrap>.card,.dwrap>.card.wide1,.dwrap>.card.wide2{grid-column:1/-1}}
+.status{white-space:pre-wrap;font-size:14px;border-radius:10px;padding:10px;background:#f7f8f7;margin-top:10px}
+.status.ok{background:var(--accent-soft)}.status.bad{background:#fbe9e6;color:var(--coral-dark)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;background:var(--accent-soft);color:var(--accent);font-weight:700}
+.chip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px;padding:0 2px}
+.imgs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.imgbox{border:1px dashed #cfcdc7;border-radius:10px;padding:8px;text-align:center;font-size:14px}
+.imgbox input{width:100%;font-size:12px}
+.imgbox img{max-width:100%;max-height:90px;display:block;margin:6px auto}
+.note{font-size:14px;color:var(--muted);margin:8px 0 0}
+</style>
+<section class="view" id="v-data">
+  <div class="dwrap">
+    <div class="card">
+      <h3 class="c-accent">Excel 資料來源</h3>
+      <div class="grid" style="grid-template-columns:5.5em minmax(0,1fr)">
+        <span class="lbl">開啟密碼</span><input type="password" id="xPwd" autocomplete="off" placeholder="沒有密碼就留空">
+        <span class="lbl">Excel 檔</span><input type="file" id="xFile" accept=".xlsx,.xlsm,.xls">
+      </div>
+      <div class="status" id="xStatus">尚未讀取 Excel</div>
+      <h3 class="c-coral" style="margin-top:18px">今日使用者</h3>
+      <div class="chips" id="userChips"></div>
+      <div class="row" style="margin-top:10px"><input type="text" id="newUser" placeholder="新增人員姓名" style="max-width:200px"><button class="btn sm" id="addUser">＋ 新增</button></div>
+      <p class="note">點名字 = 這台電腦今天是誰在用（帶入「飯店確認」）。</p>
+    </div>
+
+
+    <div class="card">
+      <h3 class="c-coral">帳單設定</h3>
+      <div class="grid">
+        <span class="lbl">發票章寬度（公釐）</span><input type="number" id="sStamp" min="20" max="70">
+        <span class="lbl">F.O.C 每幾間送半間</span><input type="number" id="sFoc" min="1" max="50">
+        <span class="lbl">散客訂金比例（%）</span><input type="number" id="sPctF" min="0" max="100">
+        <span class="lbl">國旅訂金比例（%）</span><input type="number" id="sPctD" min="0" max="100">
+        <span class="lbl">學生團訂金比例（%）</span><input type="number" id="sPctS" min="0" max="100">
+        <span class="lbl">幾間有免費車位</span><input type="number" id="sPark" min="1" max="50">
+        <span class="lbl">連假加價</span><input type="number" id="sConn" min="0" step="50">
+        <span class="lbl">4人房加價</span><input type="number" id="sFour" min="0" step="50">
+        <span class="lbl">價格欄飯店順序</span><input type="text" id="sOrder">
+      </div>
+      <p class="note">連假加價：Excel 沒有「連續假日價」時，用假日價加這個金額。4人房 = 3人房價加這個金額。</p>
+    </div>
+
+    <div class="card">
+      <h3 class="c-coral">說明文字（兩間飯店共用）</h3>
+      <div class="row"><button class="btn sm" data-txt="FitPolicy">散客：訂房/取消政策</button><button class="btn sm" data-txt="DomesticDepositNotes">國旅訂金單說明</button><button class="btn sm" data-txt="StudentDepositNotes">學生團訂金單說明</button></div>
+      <p class="note">在帳單上直接點這些說明也可以修改。</p>
+      <h3 class="c-muted" style="margin-top:18px">從電腦版搬資料</h3>
+      <p class="note" style="margin-top:0">選電腦版的 data.json（在 %AppData%\HotelBilling），飯店、房價、設定、使用者都會搬過來；LOGO、發票章要重新選。</p>
+      <input type="file" id="importJson" accept=".json">
+      <div id="backupBox" style="display:none">
+        <h3 class="c-muted" style="margin-top:18px">備份／搬到其他電腦</h3>
+        <p class="note" style="margin-top:0">資料存在這台電腦。換電腦或重灌前，先按「下載備份」；到新電腦按「還原備份」選那個檔案。</p>
+        <div class="row"><button class="btn sm" id="backupBtn">下載備份</button><label class="btn sm" style="display:inline-flex;align-items:center">還原備份<input type="file" id="restoreFile" accept=".json" hidden></label></div>
+      </div>
+    </div>
+
+    <div class="card wide1">
+      <h3 class="c-accent">飯店資料（最多 4 間）</h3>
+      <div class="row" id="hotelPick"></div>
+      <div class="grid" style="margin-top:10px" id="hotelForm"></div>
+      <div class="imgs">
+        <div class="imgbox">LOGO<img id="logoImg" alt=""><input type="file" id="logoFile" accept="image/*"></div>
+        <div class="imgbox">發票章<img id="stampImg" alt=""><input type="file" id="stampFile" accept="image/*"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="addHotel">＋ 新增飯店</button><button class="btn sm" id="delHotel">刪除這間</button></div>
+    </div>
+
+    <div class="card wide2">
+      <h3 class="c-cream">房價設定</h3>
+      <div class="row" id="priceHotelPick"></div>
+      <div id="priceGrids"></div>
+    </div>
+
+  </div>
+</section>
+</main>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(40,44,48,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal.on{display:flex}
+.dlg{background:var(--bg);border-radius:16px;max-width:min(560px,100%);width:100%;max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.dlg header{padding:14px 18px;font-weight:700;font-size:18px;color:var(--accent)}
+.dlg .body{padding:0 18px;overflow:auto}
+.dlg footer{padding:14px 18px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.dlg.wide{max-width:min(1100px,100%);height:calc(100vh - 32px)}
+.pv{flex:1;overflow:auto;background:#d9d8d4;margin:0 18px;border-radius:12px;padding:16px}
+.pv canvas{display:block;margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.2);background:#fff}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#3e4650;color:#fff;padding:10px 18px;border-radius:12px;z-index:60;display:none;max-width:90vw}
+.toast.on{display:block}
+.people{display:flex;flex-wrap:wrap;gap:10px;padding:6px 0 4px}
+.people .btn{min-width:110px;min-height:56px;font-size:18px}
+</style>
+<div class="modal" id="mUser"><div class="dlg"><header>今天是誰使用？</header><div class="body"><div class="people" id="peopleBtns"></div><p class="note">名單在「資料存放 → 今日使用者」修改。</p></div><footer><button class="btn" data-close>關閉</button></footer></div></div>
+<div class="modal" id="mMsg"><div class="dlg"><header id="msgTitle">提醒</header><div class="body"><div id="msgBody" style="white-space:pre-wrap"></div></div><footer><button class="btn pri" data-close>確定</button></footer></div></div>
+<div class="modal" id="mPreview"><div class="dlg wide"><header>預覽列印</header>
+  <div class="row" style="padding:0 18px 10px">
+    <button class="btn sm" id="pvFit">整頁</button><button class="btn sm" id="pvWidth">寬度</button>
+    <button class="btn sm" id="pvOut">－</button><output id="pvZoom" style="min-width:52px;text-align:center">100%</output><button class="btn sm" id="pvIn">＋</button>
+    <button class="btn sm" id="pvSetup">版面設定</button>
+  </div>
+  <div class="pv" id="pvBox"><canvas id="pvCanvas"></canvas></div>
+  <footer><span class="muted small" id="pvHint" style="margin-right:auto;align-self:center">列印：下載 PDF 後打開，會自動跳出列印畫面（A4、實際大小）。</span><button class="btn" data-close>關閉</button><button class="btn pri" id="pdfBtn">下載 PDF 列印</button></footer>
+</div></div>
+<div class="modal" id="mSetup"><div class="dlg" style="max-width:380px"><header>版面設定</header><div class="body"><div class="grid" style="grid-template-columns:9em 1fr">
+  <span class="lbl small">上邊界（公分）</span><input type="number" id="mgT" min="0" max="5" step="0.1">
+  <span class="lbl small">下邊界（公分）</span><input type="number" id="mgB" min="0" max="5" step="0.1">
+  <span class="lbl small">左邊界（公分）</span><input type="number" id="mgL" min="0" max="5" step="0.1">
+  <span class="lbl small">右邊界（公分）</span><input type="number" id="mgR" min="0" max="5" step="0.1">
+</div></div><footer><button class="btn" data-close>取消</button><button class="btn pri" id="setupOk">確定</button></footer></div></div>
+<div class="modal" id="mSubject"><div class="dlg"><header>主旨</header><div class="body"><textarea id="subjText" rows="3" readonly style="font-weight:700"></textarea></div><footer><button class="btn" data-close>關閉</button><button class="btn pri" id="subjCopy">複製</button></footer></div></div>
+<div class="modal" id="mText"><div class="dlg" style="max-width:min(860px,100%)"><header id="txtTitle">說明文字</header><div class="body">
+  <p class="note" style="margin-top:0">一行一條。「●」開頭是重點、「※」開頭是其他說明；{期限} 會換成團檔的訂金期限。兩間飯店共用。</p>
+  <textarea id="txtArea" rows="16"></textarea></div><footer><button class="btn" data-close>取消</button><button class="btn pri" id="txtOk">確定</button></footer></div></div>
+<div class="modal" id="mLines"><div class="dlg" style="max-width:min(1040px,100%)"><header>每晚價別（可自行更改）</header><div class="body">
+  <p class="note" style="margin-top:0">可以自行修改日期、房型、間數、單價、備註（漲價、不含早、每天房型不同…）。打房型會自動帶入資料存放的房價。</p>
+  <datalist id="typeList"></datalist>
+  <div style="overflow-x:auto"><table class="lt"><thead><tr><th style="width:150px">日期</th><th>房型</th><th style="width:90px">間數</th><th style="width:110px">單價</th><th>備註</th><th style="width:150px"></th></tr></thead><tbody id="linesBody"></tbody></table></div>
+  <div class="row" style="margin:10px 0"><button class="btn sm" id="linesAdd">＋ 新增一列</button><button class="btn sm" id="linesAuto">恢復自動產生</button><span class="muted small" id="linesSum" style="margin-left:auto"></span></div>
+</div><footer><button class="btn" data-close>取消</button><button class="btn pri" id="linesOk">確定</button></footer></div></div>
+<div class="modal" id="mSaved"><div class="dlg" style="max-width:min(760px,100%)"><header>已存帳單</header><div class="body">
+  <input type="text" id="savedSearch" placeholder="搜尋（日期、旅行社、客人）">
+  <div id="savedList" style="margin-top:10px"></div>
+  <p class="note">點一下帳單就會開啟（可以接著修改，再按「儲存目前帳單」會覆蓋）。</p></div><footer><button class="btn pri" data-close>確定</button></footer></div></div>
+<style>
+.lt{width:100%;border-collapse:collapse}.lt th{background:var(--accent);color:#fff;font-weight:700;text-align:left;padding:8px;font-size:15px}
+.lt th:first-child{border-radius:8px 0 0 8px}.lt th:last-child{border-radius:0 8px 8px 0}
+.lt td{padding:4px;border-bottom:1px solid var(--line)}.lt tr:nth-child(even) td{background:#f9f8f5}
+.lt .ops{white-space:nowrap}.lt .ops .btn{padding:4px 10px;margin-right:4px}
+.srow{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+.sopen{flex:1;text-align:left;border:0;background:none;cursor:pointer;padding:8px;border-radius:8px;display:flex;flex-direction:column}
+.sopen:hover{background:var(--accent-soft)}
+.pgrid{display:grid;gap:6px;align-items:center;margin-top:8px}.pgrid .h{font-size:13px;color:var(--muted);text-align:center}
+.pgrid input{text-align:right;padding:4px 6px}
+</style>
+<div class="toast" id="toast"></div>
+<div id="printArea"><img id="printImg" alt=""></div>
+<style>
+#printArea{display:none}
+@page{size:A4;margin:0}
+@media print{body{background:#fff!important}body>*{display:none!important}#printArea{display:block!important}#printArea img{display:block;width:210mm;height:297mm}}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+{
+// ======================================================================
+// 共用小工具
+// ======================================================================
+const $ = id => document.getElementById(id);
+const WK = "日一二三四五六";
+const TIERS = ["平日價", "假日價", "連續假日價", "春節價", "特殊價"];
+const tierShort = t => ({ "平日價": "平日", "假日價": "假日", "連續假日價": "連假", "春節價": "春節", "特殊價": "特殊" })[t] || t;
+const num = v => { const r = Math.round((+v || 0) * 100) / 100; return r.toLocaleString("en-US", { maximumFractionDigits: 2 }); };
+const n2 = v => String(Math.round((+v || 0) * 100) / 100);
+const dec = s => { const t = String(s ?? "").replace(/[^\d.\-]/g, ""); const v = parseFloat(t); return isNaN(v) ? 0 : v; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const md = d => `${d.getMonth() + 1}/${d.getDate()}`;
+const ymd = d => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
+const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
+const k2 = n => { n = String(n || "").replace(/\s+/g, ""); return n.length >= 2 ? n.slice(0, 2) : n; };
+const clone = o => JSON.parse(JSON.stringify(o));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
+// 獨立網站（GitHub Pages）：沒有 Claude 共用資料庫，資料存在這台電腦的 IndexedDB（容量比 localStorage 大很多）
+const STANDALONE = !(window.claude && window.claude.use);
+let idbP = null;
+function idb() {
+  if (!idbP) idbP = new Promise((res, rej) => {
+    const r = indexedDB.open("hotel-billing", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return idbP;
+}
+async function idbGet(k, d) {
+  try { const db = await idb(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result === undefined ? d : q.result); q.onerror = () => res(d); }); }
+  catch { return lsGet("hb." + k, d); }
+}
+async function idbSet(k, v) {
+  try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(clone(v), k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+  catch (e) { toast("這台電腦存檔失敗：" + (e?.message || e)); }
+}
+async function idbKeys() {
+  try { const db = await idb(); return await new Promise(res => { const q = db.transaction("kv").objectStore("kv").getAllKeys(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); }
+  catch { return []; }
+}
+
+function toast(msg, ms = 2600) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), ms);
+}
+function showMsg(title, body) { $("msgTitle").textContent = title; $("msgBody").textContent = body; openModal("mMsg"); }
+function openModal(id) { $(id).classList.add("on"); }
+function closeModal(id) { $(id).classList.remove("on"); }
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-close]"); if (c) closeModal(c.closest(".modal").id);
+  else if (e.target.classList.contains("modal")) closeModal(e.target.id);
+});
+
+// ======================================================================
+// 預設資料（共用資料庫還沒有資料時用）
+// ======================================================================
+const DEFAULT_ROOM_NOTE = "客房：日/陸團TRP是三床，僑團TRP是一大一小床，若有特殊請告知";
+function defaultHotel(name) {
+  return {
+    id: uid(), Name: name || "新飯店", EnglishName: "", Tel: "", Fax: "", Address: "",
+    BankAccountName: "", BankName: "", BankAccountNo: "", BankNote: "",
+    DomesticPrices: [], StudentWeekday: 460, StudentHoliday: 550, FitPrices: [], CardPayUrl: "",
+    BreakfastText: "用餐時間早上7點至9點半", ParkingNote: "免費停車(車位有限先到先停 停滿為止)，無供大型車、遊覽車車位",
+    EarlyBreakfastText: "已提醒可提早 15 分用餐（菜色可能尚未出齊）"
+  };
+}
+function defaultApp() {
+  const a = defaultHotel("雙星大飯店");
+  Object.assign(a, {
+    EnglishName: "Twinstar Hotel", Tel: "04-2226-1811", Fax: "04-2224-8346", Address: "401台中市東區復興路四段158號",
+    BankAccountName: "雙星興業有限公司", BankName: "國泰世華銀行 東台中分行", BankAccountNo: "235-03-0018530",
+    BankNote: "匯款完成後，請務必將匯款收據傳真至飯店，以利作業。國泰代碼：013"
+  });
+  return {
+    hotels: [a, defaultHotel("企業家大飯店")],
+    settings: {
+      HolidayDays: [6], ConnectedHolidayExtra: 200, FourBedExtra: 200, ParkingMinRooms: 5,
+      PriceHotelOrder: "企業家,雙星,第三家", InvoiceStampMm: 45, FocPerRooms: 8, FitDepositPercent: 50, DomesticDepositPercent: 30, StudentDepositPercent: 30, DomesticDriverPerRooms: 5,
+      Users: ["盈潔", "育蘋"], MarginTop: 10, MarginBottom: 10, MarginLeft: 10, MarginRight: 10, ConfirmName: "",
+      FitPolicy: "∞飯店相關訂房/取消政策∞\n1.訂房將於收到訂金後生效，除遇天災等不可抗力之因素，不接受取消(退款)，改(延)期或挪做他人使用。\n2.房費需於入住第一日結清。\n3.房型間數最慢需於入住第一日中午12點前修改完畢，逾時將不退還取消之房間訂金。(可接受減少間數範圍：2間)",
+      DomesticDepositNotes: "●訂金匯入期限為「{期限}」止，逾期未匯訂金，將自動取消訂房。\n●匯訂金後，若取消/改期 訂金無法退還喔！\n其他住宿說明：\n※房號將於入住前3天提供，本飯店保留於入住前更改新房號之權利。\n※入住日期前一週確認間數後，本飯店可接受變動間數4間以內，否則將酌收取消費。\n※入住當日如因氣候影響，台中達停止上班上課之標準，將同意取消退訂或延期‧\n※客人房需達5間以上，司導房：不分平假日，每車招待(無窗)司導房一間，超出招待部份則以國旅房價計算，無提供茶水費。\n※FOC：(平日假日)客房滿8間有半間FOC，滿16間則有1間FOC。\n※停車位：間數未滿8間以上或是未滿20人不提供免費停車\n※飯店無三小床房型，如需三張床房將以三人房價加收400元，需視當日房況提供。\n※付款方式：住房當日以 現金 或 匯款 結清款項。",
+      StudentDepositNotes: "●訂金匯入期限為「{期限}」止，逾期未匯訂金，將自動取消訂房。\n●匯訂金後，若取消/改期 訂金無法退還喔！\n其他住宿說明：\n※以上報價人數須達35人以上才適用；未滿35人不招待老師床位；未滿20位不招待司領床位。\n※房號將於入住前3天提供，本飯店保留於入住前更改新房號之權利。\n※排房將以「混班」排房；若需以「班級」排房，將收取空床之差價。\n※老師、司機房型搭配2~3人房，每人一張床；領隊房型搭配2-4人房，均由我方搭配。\n※學生團住宿均不提供FOC、茶水費。\n※停車位：未滿20人不提供免費停車。\n※入住日期前一週確認間數後，本飯店可接受變動人數5人以內，否則將酌收取消費。\n※入住當日如因氣候影響，台中達停止上班上課之標準，將同意取消退訂或延期‧\n※每台遊覽車招待老師、領隊、司機各一床位，共三床位，超出招待部分則以國旅房價計算。"
+    }
+  };
+}
+
+// ======================================================================
+// 共用資料：app/settings（飯店 + 設定）、excel/meta + excel/c0…（旅行社）、images/<飯店id>-logo|stamp
+// ======================================================================
+const S = {
+  app: defaultApp(), excel: { agencies: [], domestic: [], status: "尚未讀取 Excel", ok: false, mapText: "" },
+  images: {}, imgCache: {}, db: null, ready: false
+};
+window.__S = S;
+let appSaveTimer = null, appSaving = false, appDirty = false;
+function setSync(text, bad) { const s = $("sync"); s.textContent = text; s.classList.toggle("bad", !!bad); }
+
+function normalizeApp(a) {
+  const d = defaultApp();
+  a = a && typeof a === "object" ? clone(a) : d;
+  a.hotels = Array.isArray(a.hotels) && a.hotels.length ? a.hotels : d.hotels;
+  a.hotels.forEach(h => { for (const k in defaultHotel()) if (h[k] === undefined) h[k] = k === "id" ? uid() : defaultHotel()[k]; });
+  a.settings = Object.assign({}, d.settings, a.settings || {});
+  for (const h of a.hotels) if (!Array.isArray(h.FitPrices) || !h.FitPrices.length) {
+    const ent = (h.Name || "").includes("企業");
+    h.FitPrices = ent ? [{ Tier: "平日", D: 1400, T: 1400, T3: 1960, T4: 2520, HD: 1820, HT: 1820, Vip: 4200 }, { Tier: "假日", D: 2200, T: 2200, T3: 1960, T4: 2520, HD: 1820, HT: 1820, Vip: 4200 }]
+      : [{ Tier: "平日" }, { Tier: "假日" }];
+  }
+  return a;
+}
+
+function saveApp() {               // 改了設定 → 0.6 秒沒再改就寫一次
+  appDirty = true;
+  clearTimeout(appSaveTimer);
+  appSaveTimer = setTimeout(flushApp, 600);
+  App.onData();
+}
+async function flushApp() {
+  if (!S.db) { appDirty = false; await idbSet("app", S.app); setSync("已存在這台電腦"); return; }
+  if (appSaving) { appSaveTimer = setTimeout(flushApp, 300); return; }
+  appSaving = true; appDirty = false;
+  try { await S.db.doc("app/settings").set({ v: 1, app: clone(S.app), at: Date.now() }); setSync("已同步"); }
+  catch (e) { setSync("儲存失敗", true); toast("共用資料儲存失敗：" + (e?.message || e?.code || e)); }
+  appSaving = false;
+}
+
+async function saveImage(hotelId, kind, dataUrl) {
+  S.images[`${hotelId}-${kind}`] = dataUrl;
+  delete S.imgCache[`${hotelId}-${kind}`];
+  if (S.db) {
+    try { await S.db.doc(`images/${hotelId}-${kind}`).set({ data: dataUrl || "" }); }
+    catch (e) { toast("圖片儲存失敗（圖片太大請縮小後再選）"); }
+  } else await idbSet("img." + hotelId + "-" + kind, dataUrl || "");
+  App.onData();
+}
+
+async function saveExcel(ex) {
+  // 旅行社資料切成好幾份存（每份 < 200KB）
+  const all = ex.agencies.map(a => ({ t: "g", a })).concat(ex.domestic.map(a => ({ t: "d", a })));
+  const chunks = []; let cur = [], size = 0;
+  for (const it of all) {
+    const s = JSON.stringify(it).length;
+    if (size + s > 180000 && cur.length) { chunks.push(cur); cur = []; size = 0; }
+    cur.push(it); size += s;
+  }
+  if (cur.length) chunks.push(cur);
+  const meta = { status: ex.status, ok: ex.ok, mapText: ex.mapText, chunks: chunks.length, rev: uid(), at: Date.now() };
+  if (!S.db) { await idbSet("excel", ex); S.excel = ex; App.onData(); return; }
+  for (let i = 0; i < chunks.length; i++) await S.db.doc(`excel/c${i}`).set({ items: chunks[i], rev: meta.rev });
+  await S.db.doc("excel/meta").set(meta);
+}
+
+let excelRev = "";
+async function loadExcelChunks(meta) {
+  if (!meta || meta.rev === excelRev) return;
+  excelRev = meta.rev;
+  const ag = [], dm = [];
+  for (let i = 0; i < (meta.chunks || 0); i++) {
+    const snap = await S.db.doc(`excel/c${i}`).get();
+    const items = snap.exists ? snap.data().items || [] : [];
+    for (const it of items) (it.t === "d" ? dm : ag).push(it.a);
+  }
+  S.excel = { agencies: ag, domestic: dm, status: meta.status || "", ok: !!meta.ok, mapText: meta.mapText || "" };
+  App.onData();
+}
+
+async function connectDb() {
+  let db = null;
+  try { db = window.claude?.use ? await window.claude.use("db") : null; } catch { db = null; }
+  if (!db) {
+    // 沒有共用資料庫（例如沒登入）：先用這台電腦的資料
+    S.app = normalizeApp(await idbGet("app", null));
+    const ex = await idbGet("excel", null); if (ex) S.excel = ex;
+    for (const key of await idbKeys()) if (String(key).startsWith("img.")) { const v = await idbGet(key, ""); if (v) S.images[String(key).slice(4)] = v; }
+    setSync(STANDALONE ? "資料存在這台電腦" : "未連線共用資料（只存在這台電腦）", !STANDALONE);
+    S.ready = true; App.onData(); return;
+  }
+  S.db = db;
+  const timer = setTimeout(() => setSync("共用資料暫時連不上，可能不是最新", true), 10000);
+  db.doc("app/settings").onSnapshot(snap => {
+    clearTimeout(timer);
+    if (!snap.metadata.fromCache) setSync("已同步");
+    if (appDirty || appSaving) return;              // 自己正在改：等寫完
+    S.app = normalizeApp(snap.exists ? snap.data().app : null);
+    S.ready = true; App.onData();
+  }, e => { clearTimeout(timer); setSync("共用資料無法連線", true); S.ready = true; App.onData(); });
+  db.doc("excel/meta").onSnapshot(snap => { if (snap.exists) loadExcelChunks(snap.data()).catch(() => { }); }, () => { });
+  db.collection("images").onSnapshot(qs => {
+    for (const d of qs.docs) { const v = d.data()?.data || ""; if (S.images[d.id] !== v) { S.images[d.id] = v; delete S.imgCache[d.id]; } }
+    App.onData();
+  }, () => { });
+}
+
+// 圖片：讀成 Image，LOGO 會裁掉四周白邊
+function getImg(hotel, kind, trim) {
+  if (!hotel) return null;
+  const key = `${hotel.id}-${kind}`, src = S.images[key];
+  if (!src) return null;
+  const c = S.imgCache[key];
+  if (c) return c.ready ? c.img : null;
+  const ent = S.imgCache[key] = { ready: false, img: null };
+  const im = new Image();
+  im.onload = () => { ent.img = trim ? trimWhite(im) : im; ent.ready = true; App.redraw(); };
+  im.src = src;
+  return null;
+}
+function trimWhite(im) {
+  const cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+  const cx = cv.getContext("2d"); cx.drawImage(im, 0, 0);
+  let d; try { d = cx.getImageData(0, 0, cv.width, cv.height).data; } catch { return im; }
+  let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+    const i = (y * cv.width + x) * 4;
+    if (d[i + 3] > 20 && (d[i] < 245 || d[i + 1] < 245 || d[i + 2] < 245)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) return im;
+  const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+  o.getContext("2d").drawImage(cv, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o;
+}
+function fileToDataUrl(file, maxSide) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const sc = Math.min(1, maxSide / Math.max(im.width, im.height));
+        const cv = document.createElement("canvas"); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
+        cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+        res(cv.toDataURL("image/png"));
+      };
+      im.onerror = rej; im.src = r.result;
+    };
+    r.onerror = rej; r.readAsDataURL(file);
+  });
+}
+
+function sortedHotels() {
+  const order = String(S.app.settings.PriceHotelOrder || "").split(/[,，、;；/ ]+/).map(k2).filter(Boolean);
+  return S.app.hotels.map((h, i) => ({ h, i }))
+    .sort((a, b) => { const ka = order.indexOf(k2(a.h.Name)), kb = order.indexOf(k2(b.h.Name)); return (ka < 0 ? 1000 + a.i : ka) - (kb < 0 ? 1000 + b.i : kb); })
+    .map(x => x.h).slice(0, 4);
+}
+
+// ======================================================================
+// Excel：可有開啟密碼（Office 加密 = Agile Encryption，瀏覽器裡解密）
+// ======================================================================
+const HASHES = { SHA1: "SHA-1", SHA256: "SHA-256", SHA384: "SHA-384", SHA512: "SHA-512" };
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const cat = (...a) => { const o = new Uint8Array(a.reduce((s, x) => s + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+const le32 = n => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
+const fixLen = (b, n, pad) => { if (b.length >= n) return b.slice(0, n); const o = new Uint8Array(n).fill(pad); o.set(b); return o; };
+
+async function aesCbcNoPad(keyBytes, iv, data) {
+  // WebCrypto 只會解有 PKCS7 補位的資料：先幫它補一個合法的補位區塊再解
+  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-CBC", false, ["encrypt", "decrypt"]);
+  const last = data.slice(data.length - 16);
+  const pad = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CBC", iv: last }, key, new Uint8Array(0)));
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv }, key, cat(data, pad)));
+}
+
+async function agileDecrypt(e, password, progress) {
+  const H = async b => new Uint8Array(await crypto.subtle.digest(e.hashName, b));
+  const pw = new Uint8Array(password.length * 2);
+  for (let i = 0; i < password.length; i++) { const c = password.charCodeAt(i); pw[i * 2] = c & 255; pw[i * 2 + 1] = c >> 8; }
+  let h = await H(cat(e.salt, pw));
+  for (let i = 0; i < e.spin; i++) {
+    h = await H(cat(le32(i), h));
+    if ((i & 8191) === 0) progress?.(Math.round(i / e.spin * 100));
+  }
+  const blockKey = new Uint8Array([0x14, 0x6e, 0x0b, 0xe7, 0xab, 0xac, 0xd0, 0xd6]);
+  const k = fixLen(await H(cat(h, blockKey)), e.kBits / 8, 0x36);
+  let secret;
+  try { secret = await aesCbcNoPad(k, fixLen(e.salt, 16, 0x36), e.ekv); }
+  catch { throw new Error("密碼不正確"); }
+  secret = secret.slice(0, e.kdBits / 8);
+  const pb = e.pkg;
+  const size = pb[0] + pb[1] * 256 + pb[2] * 65536 + pb[3] * 16777216 + (pb[4] + pb[5] * 256) * 4294967296;
+  const out = [];
+  for (let off = 8, seg = 0; off < pb.length; off += 4096, seg++) {
+    const iv = fixLen(await H(cat(e.kdSalt, le32(seg))), 16, 0x36);
+    let chunk = pb.slice(off, Math.min(off + 4096, pb.length));
+    if (chunk.length % 16) chunk = fixLen(chunk, chunk.length + 16 - chunk.length % 16, 0);
+    try { out.push(await aesCbcNoPad(secret, iv, chunk)); } catch { throw new Error("密碼不正確"); }
+  }
+  return cat(...out).slice(0, size);
+}
+
+async function decryptOffice(bytes, password, progress) {
+  const cfb = XLSX.CFB.read(bytes, { type: "array" });
+  const find = n => cfb.FileIndex.find(f => f.name === n);
+  const info = find("EncryptionInfo"), pkg = find("EncryptedPackage");
+  if (!info || !pkg) throw new Error("看不懂這個加密檔（請在 Excel 另存成 .xlsx 再試）");
+  const ib = new Uint8Array(info.content);
+  const major = ib[0] | (ib[1] << 8), minor = ib[2] | (ib[3] << 8);
+  if (!(major === 4 && minor === 4)) throw new Error("這個 Excel 用的是舊式加密，請在 Excel 重新設定密碼並另存 .xlsx 後再試");
+  const xml = new TextDecoder().decode(ib.slice(8));
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const kd = doc.getElementsByTagName("keyData")[0];
+  const ek = [...doc.getElementsByTagName("*")].find(e => e.localName === "encryptedKey");
+  const plain = await agileDecrypt({
+    hashName: HASHES[ek.getAttribute("hashAlgorithm")] || "SHA-512", spin: +ek.getAttribute("spinCount"),
+    salt: b64(ek.getAttribute("saltValue")), kBits: +ek.getAttribute("keyBits"), ekv: b64(ek.getAttribute("encryptedKeyValue")),
+    kdSalt: b64(kd.getAttribute("saltValue")), kdBits: +kd.getAttribute("keyBits"), pkg: new Uint8Array(pkg.content)
+  }, password, progress);
+  if (!(plain[0] === 0x50 && plain[1] === 0x4b)) throw new Error("密碼不正確");
+  return plain;
+}
+
+// ---------- 標題辨識（跟電腦版一樣） ----------
+function tierOf(h) {
+  if (!h) return null;
+  if (h.includes("連續假日") || h.includes("連假")) return "連續假日價";
+  if (h.includes("春節")) return "春節價";
+  if (h.includes("特殊")) return "特殊價";
+  if (h.includes("平日")) return "平日價";
+  if (h.includes("假日")) return "假日價";
+  return null;
+}
+function roomOf(h) {
+  if (!h) return null;
+  const u = h.toUpperCase();
+  if (u.includes("TRIPLE") || u.includes("3T") || h.includes("三人")) return "3T";
+  if (u.includes("TWIN") && !u.includes("TWINSTAR")) return "T";
+  if (u.includes("DOUBLE")) return "D";
+  const m = u.match(/(?:^|[^A-Z])(D|T)$/);
+  return m ? m[1] : null;
+}
+const isRoomToken = h => ["D", "T", "3T", "DOUBLE", "TWIN", "TRIPLE", "DBL", "TWN", "TRP"].includes(String(h || "").toUpperCase());
+const colName = c => { let s = ""; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
+const orderKeys = () => String(S.app.settings.PriceHotelOrder || "").split(/[,，、;；/ ]+/).map(k2).filter(Boolean);
+
+function sheetApi(ws) {
+  const rg = XLSX.utils.decode_range(ws["!ref"] || "A1:A1");
+  const raw = (r, c) => { const x = ws[XLSX.utils.encode_cell({ r: r - 1, c: c - 1 })]; return x ? String(x.w ?? x.v ?? "") : ""; };
+  return { r1: rg.s.r + 1, r2: rg.e.r + 1, c1: rg.s.c + 1, c2: rg.e.c + 1, raw, T: (r, c) => c === 0 ? "" : raw(r, c).trim() };
+}
+
+function readAgencies(ws) {
+  const sh = sheetApi(ws), { r1, r2, c1, c2 } = sh;
+  const merges = new Map();
+  for (const m of ws["!merges"] || []) {
+    if (m.s.r + 1 > r1 + 15) continue;
+    for (let r = m.s.r + 1; r <= Math.min(m.e.r + 1, r1 + 15); r++)
+      for (let c = m.s.c + 1; c <= Math.min(m.e.c + 1, m.s.c + 301); c++) merges.set(r + "," + c, [m.s.r + 1, m.s.c + 1]);
+  }
+  const Head = (r, c) => { const t = merges.get(r + "," + c); if (t) { r = t[0]; c = t[1]; } return sh.raw(r, c).replace(/\s+/g, ""); };
+
+  let hr = r1;
+  outer: for (let r = r1; r <= Math.min(r2, r1 + 9); r++)
+    for (let c = c1; c <= c2; c++) { const tx = Head(r, c); if (tx.includes("簡稱") || tx.includes("代碼")) { hr = r; break outer; } }
+  let hEnd = hr;
+  for (let r = hr + 1; r <= Math.min(r2, hr + 2); r++) {
+    let isHead = false;
+    for (let c = c1; c <= c2 && !isHead; c++) { const raw = sh.raw(r, c).replace(/\s+/g, ""); if (isRoomToken(raw) || tierOf(raw)) isHead = true; }
+    if (isHead) hEnd = r; else break;
+  }
+  const hTop = Math.max(r1, hr - 2);
+  const hotelKeys = [...new Set(S.app.hotels.map(h => k2(h.Name)).concat(orderKeys()).filter(Boolean))];
+  const hotelIn = t => hotelKeys.find(k => t.includes(k)) || null;
+
+  const carry = new Map(); let cand = [];
+  for (let c = c1; c <= c2; c++) {
+    let tier = null, hotel = null, room = null; const texts = [];
+    for (let r = hTop; r <= hEnd; r++) {
+      let t = Head(r, c);
+      const kw = tierOf(t) != null || hotelIn(t) != null;
+      if (t === "" && r < hEnd && carry.has(r)) t = carry.get(r);
+      else if (t !== "") { if (kw && r < hEnd) carry.set(r, t); else carry.delete(r); }
+      texts.push(t);
+    }
+    for (const t of texts) { tier = tier || tierOf(t); hotel = hotel || hotelIn(t); }
+    for (let i = texts.length - 1; i >= 0 && !room; i--) room = roomOf(texts[i]);
+    if (tier && room) cand.push({ col: c, tier, room, hotel: hotel || "" });
+  }
+  const order = orderKeys();
+  for (const tier of [...new Set(cand.filter(x => x.hotel === "").map(x => x.tier))]) {
+    const idxs = cand.map((x, i) => ({ x, i })).filter(p => p.x.tier === tier && p.x.hotel === "");
+    const cnt = {}; idxs.forEach(p => cnt[p.x.room] = (cnt[p.x.room] || 0) + 1);
+    if (!Object.values(cnt).some(v => v > 1)) continue;
+    let gi = 0; let seen = new Set();
+    for (const p of idxs) {
+      if (seen.has(p.x.room)) { gi++; seen = new Set(); }
+      seen.add(p.x.room);
+      cand[p.i] = { ...p.x, hotel: gi < order.length ? order[gi] : "第" + (gi + 1) };
+    }
+  }
+  let fixed = false;
+  if (cand.length === 0 && c2 >= 9) {
+    fixed = true;
+    const rooms = ["D", "T", "3T"], ft = ["平日價", "假日價", "連續假日價", "特殊價", "春節價"];
+    for (let c = 9; c <= c2; c++) {
+      const k = c - 9, block = Math.floor(k / 9), hi = Math.floor((k % 9) / 3);
+      if (block >= ft.length) break;
+      cand.push({ col: c, tier: ft[block], room: rooms[k % 3], hotel: hi < order.length ? order[hi] : "第" + (hi + 1) });
+    }
+  }
+  const parts = [];
+  for (const tier of [...new Set(cand.map(x => x.tier))]) {
+    const segs = [];
+    for (const hotel of [...new Set(cand.filter(x => x.tier === tier).map(x => x.hotel))]) {
+      const cols = cand.filter(x => x.tier === tier && x.hotel === hotel).map(x => x.col);
+      segs.push(`${hotel || "各飯店"} ${colName(Math.min(...cols))}-${colName(Math.max(...cols))}`);
+    }
+    parts.push(`${tierShort(tier)}：${segs.join("、")}`);
+  }
+  const mapText = (fixed ? "（標題認不出，用固定位置）" : "") + "價格欄 " + parts.join("　");
+
+  const cFax = 4, cEm = 5, cAddr = 6, infoLast = Math.min(c2, 8), fixedCols = [cFax, cEm, cAddr];
+  const findCol = (pred, ...ex) => {
+    for (let r = r1; r <= Math.min(r2, r1 + 9); r++)
+      for (let c = c1; c <= infoLast; c++) { if (fixedCols.includes(c) || ex.includes(c)) continue; const h = Head(r, c); if (h && pred(h)) return c; }
+    return 0;
+  };
+  let cCode = findCol(h => h.includes("簡稱") || h.includes("代碼"));
+  let cName = findCol(h => h.includes("公司") || h.includes("名稱") || h === "旅行社", cCode);
+  const cTax = findCol(h => h.includes("統編") || h.includes("統一編號") || h.includes("統一"), cCode, cName);
+  const cTel = findCol(h => h.includes("電話") || h.toUpperCase() === "TEL", cCode, cName, cTax);
+  const cCon = findCol(h => h.includes("聯絡") || h.toUpperCase().startsWith("OP") || h.includes("承辦"), cCode, cName, cTax, cTel);
+  if (!cCode) cCode = 1; if (!cName) cName = 2;
+
+  const list = [];
+  for (let r = hEnd + 1; r <= r2; r++) {
+    const code = sh.T(r, cCode), name = sh.T(r, cName);
+    if (!code && !name) continue;
+    const a = { ShortName: code, Name: name, Address: sh.T(r, cAddr), Tel: sh.T(r, cTel), Fax: sh.T(r, cFax), Emergency: sh.T(r, cEm), Contact: sh.T(r, cCon), TaxId: sh.T(r, cTax), Prices: {} };
+    if (!a.ShortName) a.ShortName = a.Name.slice(0, 2);
+    if (!a.Name) a.Name = a.ShortName;
+    for (const x of cand) { const t = sh.T(r, x.col).replace(/[^\d.\-]/g, ""); if (t !== "" && !isNaN(parseFloat(t))) a.Prices[`${x.hotel}|${x.tier}|${x.room}`] = parseFloat(t); }
+    list.push(a);
+  }
+  return { list, priceCols: cand.length, mapText };
+}
+
+function readDomestic(ws) {
+  const sh = sheetApi(ws), { r1, r2, c1, c2 } = sh;
+  const H = (r, c) => sh.raw(r, c).replace(/\s+/g, "");
+  let hr = r1;
+  outer: for (let r = r1; r <= Math.min(r2, r1 + 9); r++)
+    for (let c = c1; c <= c2; c++) { const t = H(r, c); if (t.includes("名稱") || t.includes("旅行社") || t.includes("地址")) { hr = r; break outer; } }
+  const heads = []; for (let c = c1; c <= c2; c++) heads.push([c, H(hr, c)]);
+  const find = (pred, ex = 0) => (heads.find(([c, v]) => c !== ex && v && pred(v)) || [0])[0];
+  let cName = find(h => h.includes("名稱")); if (!cName) cName = find(h => h.includes("旅行社") || h.includes("公司"));
+  if (!cName) return [];
+  const cCode = find(h => h.includes("簡稱") || h.includes("代碼") || h.includes("代號"), cName);
+  const cAddr = find(h => h.includes("地址")), cTel = find(h => h.includes("電話") || h.toUpperCase() === "TEL");
+  const cFax = find(h => h.includes("傳真") || h.toUpperCase() === "FAX"), cTax = find(h => h.includes("統編") || h.includes("統一"));
+  const cCon = find(h => h.includes("聯絡") || h.includes("承辦"));
+  const list = [];
+  for (let r = hr + 1; r <= r2; r++) {
+    const name = sh.T(r, cName); if (!name) continue;
+    list.push({ ShortName: sh.T(r, cCode), Name: name, Address: sh.T(r, cAddr), Tel: sh.T(r, cTel), Fax: sh.T(r, cFax), TaxId: sh.T(r, cTax), Contact: sh.T(r, cCon), Emergency: "", Prices: {} });
+  }
+  return list;
+}
+
+async function importExcel(file, pwd) {
+  const st = $("xStatus");
+  const show = (t, cls) => { st.textContent = t; st.className = "status" + (cls ? " " + cls : ""); };
+  try {
+    if (typeof XLSX === "undefined") throw new Error("讀 Excel 的元件沒有載入（請確認網路後重新整理頁面）");
+    show("讀取中…");
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    const encrypted = bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0;
+    if (encrypted && /\.xls$/i.test(file.name)) {
+      // 舊版 .xls 也是這個檔頭：先當一般檔案試
+      try { XLSX.read(bytes, { type: "array" }); } catch { }
+    }
+    let wb;
+    if (encrypted) {
+      try { wb = XLSX.read(bytes, { type: "array" }); if (!wb.SheetNames.length) throw 0; }
+      catch {
+        if (!pwd) { show("這個 Excel 有設定開啟密碼，請在上面輸入密碼後再選一次檔案。", "bad"); return; }
+        bytes = await decryptOffice(bytes, pwd, p => show(`解密中… ${p}%`));
+        wb = XLSX.read(bytes, { type: "array" });
+      }
+    } else wb = XLSX.read(bytes, { type: "array" });
+    const N = n => String(n || "").replace(/\s+/g, "");
+    const name = wb.SheetNames.find(n => N(n).includes("旅行社資料")) || wb.SheetNames.find(n => N(n).includes("旅行社") && !N(n).includes("國旅"));
+    const nameD = wb.SheetNames.find(n => N(n).includes("國旅資料")) || wb.SheetNames.find(n => N(n).includes("國旅"));
+    if (!name) { show("檔案可開啟，但找不到「旅行社資料」工作表。", "bad"); return; }
+    const r = readAgencies(wb.Sheets[name]);
+    const dl = nameD ? readDomestic(wb.Sheets[nameD]) : null;
+    const now = new Date();
+    let status = `已讀取：旅行社 ${r.list.length} 間、價格欄 ${r.priceCols} 個、國旅旅行社 ` +
+      (dl ? `${dl.length} 間` : "0 間（找不到「國旅資料」工作表）") + `（${ymd(now)} ${now.toTimeString().slice(0, 5)}，${file.name}）`;
+    status += r.priceCols === 0 ? "\n找不到價格欄位：標題需含「平日/假日/連假/春節/特殊」與「DOUBLE/TWIN/TRIPLE」。" : "";
+    const ex = { agencies: r.list, domestic: dl || [], status, ok: true, mapText: r.mapText };
+    show("存到共用資料中…");
+    await saveExcel(ex);
+    S.excel = ex; excelRev = "";
+    show("已讀取", "ok"); st.title = status + "\n" + r.mapText;
+    toast("Excel 讀取完成，已存到共用資料");
+    App.onData();
+  } catch (e) {
+    show("讀取失敗：" + (e?.message || e), "bad");
+  }
+}
+
+function findAgency(key) {
+  if (!key) return null;
+  const A = S.excel.agencies;
+  return A.find(a => a.ShortName === key) || A.find(a => a.Name.startsWith(key))
+    || A.find(a => a.ShortName && (a.ShortName.startsWith(key) || key.startsWith(a.ShortName))) || null;
+}
+
+// ======================================================================
+// 團檔貼上 → 帳單資料（跟電腦版一樣的規則）
+// ======================================================================
+function deadlineText(raw) {
+  raw = String(raw || "").trim().replace(/止$/, "").trim();
+  const m = raw.match(/^(?:\d{4}\/)?(\d{1,2})\/(\d{1,2})$/);
+  return m ? `${+m[1]}/${+m[2]}` : "";
+}
+
+function parseGroup(text) {
+  const line = String(text || "").replace(/\r/g, "").split("\n").find(l => l.trim()) || "";
+  const cells = line.split("\t");
+  let off = 0, yearCell = null;
+  if (cells.length > 5 && /^\d{4}$/.test(cells[0].trim())) { off = 4; yearCell = +cells[0].trim(); }
+  if (cells.length < off + 17) return { error: `欄位不足：貼上的資料只有 ${cells.length} 欄，請整列複製（至少要到「團號」那一欄）。` };
+  const C = i => off + i < cells.length ? cells[off + i].trim() : "";
+  let ci;
+  const m = C(0).match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (m) {
+    const t = today();
+    ci = new Date(yearCell ?? t.getFullYear(), +m[1] - 1, +m[2]);
+    if (yearCell == null && ci < addDays(t, -200)) ci = new Date(ci.getFullYear() + 1, ci.getMonth(), ci.getDate());
+  } else {
+    const p = C(0).match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (!p) return { error: `看不懂入住日期「${C(0)}」，第一欄應該像 11/27。` };
+    ci = new Date(+p[1], +p[2] - 1, +p[3]);
+  }
+  const mn = C(7).match(/^(\d)\1?$/);
+  const nights = mn ? Math.max(1, +mn[1]) : 1;
+  const cell = C(2);
+  const dl = deadlineText(C(6));
+  return {
+    rec: {
+      CheckIn: ci, Nights: nights, AgencyKey: cell.slice(0, 2), AgencyCell: cell, Status: C(4), TotalRooms: dec(C(5)),
+      Deposit: dl ? 0 : dec(C(6)), DepositText: C(6), DepositDeadline: dl,
+      D: dec(C(8)), T: dec(C(9)), T3: dec(C(10)), T4: dec(C(11)), HalfD: dec(C(12)), HalfT: dec(C(13)), Bed3: dec(C(14)),
+      Guide: C(15), GroupNo: C(16), RoomTypeNote: C(17), PriceText: C(18), GroupType: C(19), Remark: C(21).replace(/^"|"$/g, "")
+    }
+  };
+}
+
+const guestRooms = r => r.D + r.T + r.T3 + r.T4;
+function autoTier(r, night) {
+  const key = (r.PriceText || "") + (r.GroupType || "");
+  if (key.includes("春節")) return "春節價";
+  if (key.includes("連假")) return "連續假日價";
+  if (key.includes("特殊")) return "特殊價";
+  return (S.app.settings.HolidayDays || [6]).includes(night.getDay()) ? "假日價" : "平日價";
+}
+
+const DOM_ROOMS = ["一大床", "兩小床", "三人房", "四人房", "三床房"];
+const FIT_TYPES = ["D", "T", "3T", "4T", "HD", "HT", "貴賓"];
+const FIT_KEYS = ["D", "T", "T3", "T4", "HD", "HT", "Vip"];
+function tierPrice(h, tier) {                // 國旅房價（每間）：D / T / T3 / T4
+  let p = (h.DomesticPrices || []).find(x => x.Tier === tier);
+  if (!p) { p = { Tier: tier, D: 0, T: 0, T3: 0, T4: 0 }; (h.DomesticPrices = h.DomesticPrices || []).push(p); }
+  return p;
+}
+function fitPrice(h, tier) {                 // 散客房價：平日 / 假日 / 連續假日；春節、特殊沒有固定價
+  const key = { "平日價": "平日", "平日": "平日", "假日價": "假日", "假日": "假日", "連續假日價": "連續假日", "連續假日": "連續假日" }[tier];
+  if (!key) return { Tier: tier };
+  let p = (h.FitPrices || []).find(x => x.Tier === key);
+  if (!p) { p = { Tier: key }; (h.FitPrices = h.FitPrices || []).push(p); }
+  return p;
+}
+const domPrice = (p, name) => ({ "一大床": p.D, "兩小床": p.T, "三人房": p.T3, "四人房": p.T4, "三床房": p.T4 })[name] || 0;
+
+function findDomesticAgency(cell, key2) {
+  const D = S.excel.domestic;
+  for (const k of [...new Set([String(cell || "").trim(), String(key2 || "").trim()].filter(Boolean))]) {
+    const a = D.find(x => x.ShortName === k || x.Name === k) || D.find(x => x.Name.startsWith(k))
+      || D.find(x => x.ShortName && k.startsWith(x.ShortName)) || D.find(x => x.Name.includes(k));
+    if (a) return a;
+  }
+  return null;
+}
+
+// kind：group 團體 / domestic 國旅 / student 學生團 / fit 散客
+function buildBill(r, hotel, o) {
+  const kind = o.kind, fit = kind === "fit", student = kind === "student", domestic = kind === "domestic" || student;
+  const res = { warnings: [], inv: null, agency: null, focUsed: 0, summary: "" };
+  const st = S.app.settings;
+  const fi = o.fitInfo || { counts: [] };
+  const ag = fit ? { Name: fi.customer || "", Tel: fi.phone || "", Prices: {} }
+    : domestic ? (findDomesticAgency(r.AgencyCell, r.AgencyKey) || (student ? findAgency(r.AgencyKey) : null))
+      : findAgency(r.AgencyKey);
+  const shown = r.AgencyCell || r.AgencyKey;
+  res.agency = ag || { ShortName: r.AgencyKey, Name: shown, Prices: {} };
+  if (!ag) res.warnings.push(!S.excel.ok ? "Excel 尚未讀取（資料存放 → Excel 資料來源）。"
+    : domestic ? `Excel「國旅資料」裡找不到旅行社「${shown}」（用旅行社名稱比對）。` : `Excel「旅行社資料」裡找不到簡稱代碼「${r.AgencyKey}」。`);
+
+  const nights = Math.max(1, o.nights);
+  const nightTier = [];
+  for (let i = 0; i < nights; i++) nightTier[i] = o.nightTiers[i] || autoTier(r, addDays(r.CheckIn, i));
+  const groups = []; nightTier.forEach(t => { if (!groups.includes(t)) groups.push(t); });
+
+  const inv = res.inv = {
+    Date: r.CheckIn, GroupNo: r.GroupNo, GuideInfo: [r.Guide, r.RoomTypeNote].filter(Boolean).join("   "), Nights: nights,
+    Category: groups.join("＋"), Deposit: o.deposit, Rooms: [], FocLines: [], GroupNote: r.Remark,
+    ShowInvoiceStamp: o.stamp, ConfirmName: o.confirmName, ConfirmDate: today(), GeneralInvoice: o.generalInvoice,
+    Domestic: domestic ? o.domesticInfo : null, IsQuote: fit, Checks: {}, Texts: {}
+  };
+  const extra = (o.roomNote || "").trim();
+  inv.RoomTypeNote = kind === "group" ? DEFAULT_ROOM_NOTE + (extra && extra !== DEFAULT_ROOM_NOTE ? "\n" + extra : "") : extra;
+  if (fit) { inv.RemitPaid = fi.remitPaid; inv.RemitAmount = fi.remitAmount; inv.CardPaid = fi.cardPaid; inv.CardAmount = fi.cardAmount; }
+
+  const merge = o.driverGuest && kind === "group";
+  let mD = 0, mT = 0, m3 = 0;
+  if (merge) { if (r.HalfD >= 1) mD = 1; else if (r.HalfT >= 1) mT = 1; else if (r.Bed3 >= 1) m3 = 1; }
+  let guest = guestRooms(r) + mD + mT + m3;
+  const bed3 = r.Bed3 - m3;
+  if (student) guest = r.TotalRooms;
+  const buses = Math.max(0, o.buses);
+  inv.ParkingFree = buses > 0;
+  inv.ParkingText = buses > 0 ? `提供${buses}台 遊覽車免費停車位` : "本團無提供遊覽車停車位";
+  if (fit) { inv.ParkingFree = false; inv.ParkingText = ""; }
+  inv.GuestRooms = guest;
+
+  const dt = r.HalfD + r.HalfT - mD - mT;
+  let dtDisc = 0, bDisc = 0, dtFull = 0, bFull = 0, discRate = 0, driverText = "";
+  if (student || fit) driverText = student ? "學生團：老師 / 司領房依明細計算" : "";
+  else if (domestic) {
+    // 國旅司導房：客房滿 N 間，招待（0 元）間數 = 車輛台數（至少 1 間），其餘原價
+    const per = Math.max(1, st.DomesticDriverPerRooms || 5);
+    const free = guest >= per ? Math.max(1, buses) : 0;
+    dtDisc = Math.min(dt, free); bDisc = Math.min(bed3, free - dtDisc);
+    dtFull = dt - dtDisc; bFull = bed3 - bDisc; discRate = 0;
+    driverText = guest >= per ? `司導房招待 ${n2(dtDisc + bDisc)} 間（車 ${Math.max(1, buses)} 台），其餘原價` : `客房未滿 ${per} 間，司導房原價`;
+  } else {
+    // 團體司導房：每一車（至少 1 車）一個半價名額，3 人司導房優先；客房 4 間以下全部原價
+    const allFull = guest <= 4, cars = Math.max(1, buses);
+    let left3 = bed3, leftDT = dt;
+    if (!allFull) for (let c = 0; c < cars; c++) {
+      if (left3 >= 1) { bDisc++; left3--; } else { const take = Math.min(leftDT, 2); dtDisc += take; leftDT -= take; }
+    }
+    dtFull = dt - dtDisc; bFull = bed3 - bDisc; discRate = 0.5;
+    driverText = merge ? "司導房併客房（湊免停）" : allFull ? "客房 4 間以下，司導房原價" : "司導房依規則半價";
+  }
+
+  const ph = o.priceHotel || hotel;
+  const focPer = Math.max(1, st.FocPerRooms || 8);
+  const foc = (student || fit) ? 0 : o.focAuto ? Math.floor(guest / focPer) * 0.5 : o.foc;
+  res.focUsed = foc;
+
+  const hk = k2(ph.Name);
+  const findP = tr => {
+    const get = room => { const P = res.agency.Prices || {}; if (P[`${hk}|${tr}|${room}`] != null) return P[`${hk}|${tr}|${room}`]; if (P[`|${tr}|${room}`] != null) return P[`|${tr}|${room}`]; return -1; };
+    const d = get("D"), t = get("T"), t3 = get("3T");
+    if (d < 0 && t < 0 && t3 < 0) return null;
+    return { d: Math.max(d, 0), t: Math.max(t, 0), t3: Math.max(t3, 0) };
+  };
+  const getPrice = tier => {
+    if (domestic) {
+      const tp = tierPrice(ph, tier);
+      if (!tp.D && !tp.T && !tp.T3) res.warnings.push(`國旅價格「${tier}」尚未設定（資料存放 → 房價設定）。`);
+      return { d: +tp.D || 0, t: +tp.T || 0, t3: +tp.T3 || 0 };
+    }
+    let p = findP(tier);
+    if (!p && tier === "連續假日價") {
+      const h = findP("假日價");
+      if (h) { const x = +st.ConnectedHolidayExtra || 0; res.warnings.push(`Excel 沒有「連續假日價」，已用假日價 +${n2(x)} 計算。`); return { d: h.d + x, t: h.t + x, t3: h.t3 + x }; }
+    }
+    if (!p) { if (ag) res.warnings.push(`Excel 裡「${res.agency.Name}」找不到「${ph.Name}」的「${tier}」價格，房價先以 0 計算。（請到「資料存放」核對價格欄對應）`); return { d: 0, t: 0, t3: 0 }; }
+    return p;
+  };
+
+  for (let day = 0; day < nights; day++) {
+    const tier = nightTier[day], dateText = md(addDays(r.CheckIn, day));
+    const add = (type, cnt, price, remark) => { if (cnt > 0) inv.Rooms.push({ RoomType: type, Count: cnt, UnitPrice: price, Nights: 1, Remark: remark, Group: tier, Day: day, DateText: dateText }); };
+    if (fit) {
+      const fp = fitPrice(ph, tier); let any = false;
+      const fixedTier = ["平日價", "假日價", "連續假日價"].includes(tier);
+      FIT_TYPES.forEach((tp, k) => {
+        const cnt = fi.counts[k] || 0, price = +fp[FIT_KEYS[k]] || 0;
+        if (cnt > 0 && !price && fixedTier) res.warnings.push(`「${hotel.Name}」散客房價「${fp.Tier} ${tp}」尚未設定（資料存放 → 房價設定）。`);
+        if (cnt > 0) any = true;
+        add(tp, cnt, price, "");
+      });
+      if (!any && day === 0) res.warnings.push("貼上的資料沒有房型間數，請在「每晚價別」按「編輯每晚價別…」自行新增。");
+      continue;
+    }
+    if (student) {
+      const si = o.studentInfo || {};
+      const pp = tier === "平日價" ? +ph.StudentWeekday || 0 : +ph.StudentHoliday || 0;
+      if (!pp) res.warnings.push("學生團房價尚未設定（資料存放 → 房價設定）。");
+      const tp = tierPrice(ph, tier);
+      if ((si.tD || 0) + (si.tT || 0) + (si.lD || 0) + (si.lT || 0) > 0 && !tp.D && !tp.T) res.warnings.push(`「${hotel.Name}」的國旅「${tier}」尚未設定（老師 / 司領房用國旅房價）。`);
+      add("學生（人數）", si.students || 0, pp, "");
+      add("老師 D", si.tD || 0, +tp.D || 0, ""); add("老師 T", si.tT || 0, +tp.T || 0, "");
+      add("老師 D", si.tfD || 0, 0, "招待"); add("老師 T", si.tfT || 0, 0, "招待");
+      add("司領 D", si.lD || 0, +tp.D || 0, ""); add("司領 T", si.lT || 0, +tp.T || 0, "");
+      add("司領 D", si.lfD || 0, 0, "招待"); add("司領 T", si.lfT || 0, 0, "招待");
+      continue;
+    }
+    const p = getPrice(tier), four = +st.FourBedExtra || 0;
+    if (domestic) {
+      const dp = tierPrice(ph, tier);
+      add("一大床", r.D, p.d, ""); add("兩小床", r.T, p.t, ""); add("三人房", r.T3, p.t3, "");
+      add("四人房", r.T4, +dp.T4 > 0 ? +dp.T4 : (p.t3 > 0 ? p.t3 + four : 0), "");
+    } else {
+      add("Double", r.D, p.d, ""); add("Twin", r.T, p.t, ""); add("Triple", r.T3, p.t3, "");
+      add("4人房", r.T4, p.t3 > 0 ? p.t3 + four : 0, "");
+    }
+    const mn = "司導房併客房湊免停";
+    add("Double", mD, p.d, mn); add("Twin", mT, p.t, mn); add("Triple", m3, p.t3, mn);
+    add("司導房 D/T", dtDisc, p.d * discRate, "");
+    const hd = r.HalfD - mD, ht = r.HalfT - mT;
+    const discT = Math.min(ht, dtDisc), fullT = ht - discT, fullD = Math.max(0, hd - (dtDisc - discT));
+    add("司導房 D", fullD, p.d, ""); add("司導房 T", fullT, p.t > 0 ? p.t : p.d, "");
+    add("司導房 3人", bDisc, p.t3 * discRate, ""); add("司導房 3人", bFull, p.t3, "");
+    if (foc > 0) inv.FocLines.push({ RoomType: "F.O.C", Count: foc, UnitPrice: p.t > 0 ? p.t : p.d, Nights: 1, Group: tier, Day: day, DateText: dateText, Remark: "" });
+  }
+
+  const N = v => n2(v);
+  const sum = guestRooms(r) + r.HalfD + r.HalfT + r.Bed3;
+  if (!student && !fit && r.TotalRooms > 0 && r.TotalRooms !== sum) res.warnings.push(`「間數」欄是 ${N(r.TotalRooms)}，但各房型加起來是 ${N(sum)}，請確認。`);
+  res.lines = [
+    `入住　${ymd(r.CheckIn)}（週${WK[r.CheckIn.getDay()]}）　共 ${nights} 晚`,
+    `${fit ? "客人" : "旅行社"}　${r.AgencyKey}　→　${res.agency.Name}`,
+    `價別　${nightTier.map((t, i) => `${md(addDays(r.CheckIn, i))}=${tierShort(t)}`).join("　")}　（價格欄：${r.PriceText}）`,
+    "房型　" + [r.D > 0 ? `D×${N(r.D)}` : "", r.T > 0 ? `T×${N(r.T)}` : "", r.T3 > 0 ? `3T×${N(r.T3)}` : "", r.T4 > 0 ? `4T×${N(r.T4)}` : "",
+      r.HalfD > 0 ? `司導½D×${N(r.HalfD)}` : "", r.HalfT > 0 ? `司導½T×${N(r.HalfT)}` : "", r.Bed3 > 0 ? `司導3床×${N(r.Bed3)}` : ""].filter(Boolean).join("  "),
+    fit ? "" : `客房 ${N(guest)} 間　→　${buses > 0 ? `免費遊覽車位 ${buses} 台` : "無免費遊覽車位"}　${driverText}`
+  ].filter(Boolean);
+  return res;
+}
+function summaryText(res, inv) {
+  const t = totals(inv);
+  return [...res.lines, `總房費　$${num(t.total)}　訂金　${num(inv.Deposit)}　尾款　${num(t.total - inv.Deposit)}`,
+    ...[...new Set(res.warnings)].map(w => "⚠ " + w)].join("\n");
+}
+
+const sub = r => r.Count * r.UnitPrice * r.Nights;
+function totals(d) {
+  const foc = d.FocLines.reduce((s, f) => s + sub(f), 0);
+  const total = d.Rooms.reduce((s, r) => s + sub(r), 0) - foc;
+  return { foc, total, balance: total - (d.Deposit || 0) };
+}
+const dayTotal = (d, day) => d.Rooms.filter(r => r.Day === day).reduce((s, r) => s + sub(r), 0) - d.FocLines.filter(f => f.Day === day).reduce((s, f) => s + sub(f), 0);
+const blockNights = (d, day) => Math.max(1, (d.Rooms.find(r => r.Day === day) || d.FocLines.find(f => f.Day === day) || {}).Nights || 1);
+
+// 房價完全一樣的日子合併成一段（12/1～12/4，晚數 = 天數）
+function mergeSameDays(d) {
+  const days = [...new Set(d.Rooms.map(r => r.Day).concat(d.FocLines.map(f => f.Day)))].sort((a, b) => a - b);
+  if (days.length < 2) return;
+  const sig = day => d.Rooms.filter(r => r.Day === day).map(r => `${r.RoomType}|${r.Count}|${r.UnitPrice}|${r.Remark}|${r.Group}`).join(";") + "#" +
+    d.FocLines.filter(f => f.Day === day).map(f => `${f.Count}|${f.UnitPrice}`).join(";");
+  const map = new Map();
+  for (const day of days) { const s = sig(day); if (!map.has(s)) map.set(s, []); map.get(s).push(day); }
+  const groups = [...map.values()].sort((a, b) => a[0] - b[0]);
+  const label = ds => {
+    const parts = []; let i = 0;
+    while (i < ds.length) { let j = i; while (j + 1 < ds.length && ds[j + 1] === ds[j] + 1) j++; parts.push(j > i ? `${md(addDays(d.Date, ds[i]))}～${md(addDays(d.Date, ds[j]))}` : md(addDays(d.Date, ds[i]))); i = j + 1; }
+    return parts.join("、");
+  };
+  const rooms = [], focs = [];
+  for (const ds of groups) {
+    const n = ds.length, d0 = ds[0], lb = n > 1 ? label(ds) : null;
+    const cp = r => ({ ...r, Nights: r.Nights * n, Day: d0, DateText: lb ?? r.DateText });
+    rooms.push(...d.Rooms.filter(r => r.Day === d0).map(cp));
+    focs.push(...d.FocLines.filter(f => f.Day === d0).map(cp));
+  }
+  d.Rooms = rooms; d.FocLines = focs;
+}
+
+function sampleInvoice() {
+  return {
+    Date: new Date(2026, 11, 1), GroupNo: "SGN01JX261201A-5", GuideInfo: "杜文心 0983-096789   D*2 T*11+1 3T*1", Nights: 1, Deposit: 0,
+    Rooms: [
+      { RoomType: "Double", Count: 2, UnitPrice: 1000, Nights: 1, Day: 0, DateText: "12/1", Remark: "" },
+      { RoomType: "Twin", Count: 11, UnitPrice: 1000, Nights: 1, Day: 0, DateText: "12/1", Remark: "" },
+      { RoomType: "Triple", Count: 1, UnitPrice: 1700, Nights: 1, Day: 0, DateText: "12/1", Remark: "" },
+      { RoomType: "司導房 D/T", Count: 1, UnitPrice: 500, Nights: 1, Day: 0, DateText: "12/1", Remark: "" }],
+    FocLines: [{ RoomType: "F.O.C", Count: 0.5, UnitPrice: 1000, Nights: 1, Day: 0, DateText: "12/1", Remark: "" }],
+    ParkingFree: true, ParkingText: "提供1台 遊覽車免費停車位", GroupNote: "", ConfirmDate: today()
+  };
+}
+const SAMPLE_AGENCY = { Name: "範例旅行社有限公司", Address: "台北市中山區中山北路二段 00 號", Tel: "02-0000-0000", Fax: "02-0000-0001", Contact: "OP 王小姐", Emergency: "", TaxId: "1234-5678" };
+
+// ======================================================================
+// A4 帳單（794 x 1123，跟電腦版同一套座標）
+// ======================================================================
+const X0 = 40, W = 714, A4W = 794, A4H = 1123;
+const FAM = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
+const F = (px, b) => `${b ? "700 " : ""}${px}px ${FAM}`;
+const f10 = F(11), f11 = F(12), f12 = F(12.5), f13 = F(13), f14 = F(14), f13b = F(13, 1), f14b = F(14, 1), f15b = F(15, 1),
+  f16b = F(16, 1), f18b = F(18, 1), f22b = F(22, 1), f26b = F(26, 1);
+const C = { text: "#444c56", muted: "#626a72", accent: "#5e8a8d", white: "#fff", red: "#c86258", soft: "#f7f8f7", line: "#e8e9e7", coral: "#de765c", whiteSoft: "#e2edee", cream: "#fbf3da", creamDark: "#a07424", confirm: "#e2eeec" };
+const P = { hotel: null, agency: null, data: null, rowH: 28, compact: false, hits: [], scale: 1, ox: 0, oy: 0 };
+
+let g = null;   // 目前畫在哪個 canvas context
+const pxOf = font => parseFloat(font.match(/([\d.]+)px/)[1]);
+function measure(s, font) { g.font = font; return g.measureText(s).width; }
+function wrapLines(s, font, width) {
+  g.font = font;
+  const out = [];
+  for (const para of String(s ?? "").split("\n")) {
+    if (para === "") { out.push(""); continue; }
+    let line = "";
+    // 英文單字不拆開，中文一個字一個字換行
+    const tokens = para.match(/[A-Za-z0-9.,'’\-\/#@&()]+|\s+|./gu) || [];
+    for (const tk of tokens) {
+      if (g.measureText(line + tk).width <= width || line === "") {
+        if (g.measureText(tk).width > width && line === "") {
+          for (const ch of tk) { if (g.measureText(line + ch).width > width && line) { out.push(line); line = ""; } line += ch; }
+        } else line += tk;
+      } else { out.push(line.trimEnd()); line = tk.trimStart(); }
+    }
+    out.push(line);
+  }
+  return out;
+}
+const LH = font => Math.round(pxOf(font) * 1.4);
+const wrapH = (s, font, width) => wrapLines(s, font, width).length * LH(font);
+function ellipsis(s, font, width) {
+  g.font = font;
+  if (g.measureText(s).width <= width) return s;
+  let t = s; while (t.length && g.measureText(t + "…").width > width) t = t.slice(0, -1);
+  return t + "…";
+}
+// fmt：L/C/R 單行置中；W 換行靠上；WR 換行靠右上；WC 換行垂直置中
+function txt(s, font, color, x, y, w, h, fmt = "L") {
+  s = String(s ?? ""); if (!s) return;
+  g.font = font; g.fillStyle = color;
+  if (fmt === "L" || fmt === "C" || fmt === "R") {
+    const t = ellipsis(s.replace(/\n/g, " "), font, w);
+    g.textBaseline = "middle"; g.textAlign = fmt === "L" ? "left" : fmt === "C" ? "center" : "right";
+    g.fillText(t, fmt === "L" ? x : fmt === "C" ? x + w / 2 : x + w, y + h / 2 + 1);
+    g.textAlign = "left"; return;
+  }
+  const lines = wrapLines(s, font, w), lh = LH(font);
+  let yy = fmt === "WC" ? y + (h - lines.length * lh) / 2 : y;
+  g.textBaseline = "middle";
+  g.save(); g.beginPath(); g.rect(x - 2, y - 2, w + 4, h + 4); g.clip();
+  for (const ln of lines) {
+    g.textAlign = fmt === "WR" ? "right" : "left";
+    g.fillText(ln, fmt === "WR" ? x + w : x, yy + lh / 2 + 1);
+    yy += lh;
+  }
+  g.restore(); g.textAlign = "left";
+}
+function fillR(x, y, w, h, r, color) { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2)); g.fill(); }
+function line(x1, y1, x2, y2, color = C.line, wd = 1) { g.strokeStyle = color; g.lineWidth = wd; g.beginPath(); g.moveTo(x1, y1 + .5); g.lineTo(x2, y2 + .5); g.stroke(); }
+function field(x, y, w, label, value, font) { txt(label, f12, C.muted, x, y, w, 18); txt(value, font, C.text, x, y + 18, w, 30); }
+function box(x, y, size, chk) {
+  g.fillStyle = "#fff"; g.fillRect(x, y, size, size);
+  g.strokeStyle = "#555"; g.lineWidth = 1.2; g.strokeRect(x + .5, y + .5, size - 1, size - 1);
+  if (chk) { g.strokeStyle = C.accent; g.lineWidth = 2.2; g.beginPath(); g.moveTo(x + 4, y + size / 2); g.lineTo(x + size / 2 - 1, y + size - 5); g.lineTo(x + size - 3, y + 4); g.stroke(); }
+}
+
+function render(ctx, print) {
+  g = ctx;
+  const st = S.app.settings, mm = A4W / 210;
+  const mL = (+st.MarginLeft || 0) * mm, mR = (+st.MarginRight || 0) * mm, mT = (+st.MarginTop || 0) * mm, mB = (+st.MarginBottom || 0) * mm;
+  const avW = Math.max(200, A4W - mL - mR), avH = Math.max(300, A4H - mT - mB - 20);
+  const sW = Math.min(1, avW / A4W), limit = avH / sW;
+  // 先量一次高度（畫在看不到的小 canvas 上）
+  const real = g;
+  g = measureCtx;
+  P.rowH = 28; P.compact = false;
+  let bottom = layout();
+  if (bottom > limit) { P.compact = true; bottom = layout(); }
+  if (bottom > limit) {
+    const rows = Math.max(1, (P.data?.Rooms.length || 0) + Math.max(1, P.data?.FocLines.length || 0));
+    P.rowH = Math.max(20, 28 - Math.ceil((bottom - limit) / rows));
+    bottom = layout();
+  }
+  g = real;
+  const scale = Math.min(sW, avH / Math.max(1, bottom));
+  const ox = mL + (avW - A4W * scale) / 2, oy = mT;
+  g.save(); g.translate(ox, oy); g.scale(scale, scale);
+  layout();
+  g.restore();
+  if (!print) { P.scale = scale; P.ox = ox; P.oy = oy; }
+}
+const measureCtx = document.createElement("canvas").getContext("2d");
+
+function layout() {
+  P.hits = [];
+  const d = P.data || sampleInvoice();
+  let y = drawHeader();
+  y = drawAgency(y + 14);
+  y = drawInfo(d, y + 14);
+  y = drawRooms(d, y + 22);
+  y = drawNotes(d, y + 12);
+  if (d.IsQuote) return y;
+  if (d.DepositSlip) return drawDepositNotes(d, y + 12);
+  drawFooter(y + 14);
+  return y + 14 + 76;
+}
+
+function drawHeader() {
+  const H = P.hotel || {};
+  const logo = getImg(P.hotel, "logo", true);
+  const telFax = [H.Tel ? "TEL " + H.Tel : "", H.Fax ? "FAX " + H.Fax : ""].filter(Boolean).join("    ");
+  if (logo) {
+    const lw0 = logo.naturalWidth || logo.width, lh0 = logo.naturalHeight || logo.height;
+    const sc = Math.min(265 / lw0, 100 / lh0), lw = lw0 * sc, lh = lh0 * sc;
+    g.imageSmoothingQuality = "high"; g.drawImage(logo, X0, 12, lw, lh);
+    const rxX = X0 + Math.max(lw, 265) + 16, rxW = X0 + W - rxX;
+    txt(H.Name, f14b, C.accent, rxX, 14, rxW, 22, "R");
+    txt(H.EnglishName, f11, C.muted, rxX, 37, rxW, 18, "R");
+    txt(telFax, f12, C.muted, rxX, 56, rxW, 18, "R");
+    const ah = H.Address ? wrapH(H.Address, f12, rxW) : 0;
+    txt(H.Address, f12, C.muted, rxX, 75, rxW, Math.max(18, ah), "WR");
+    const lineY = Math.max(12 + lh + 4, 75 + Math.max(18, ah) + 2);
+    fillR(X0, lineY, W, 2, 1, C.accent);
+    return lineY + 2;
+  }
+  txt(H.Name, f26b, C.accent, X0, 24, 330, 38);
+  txt(H.EnglishName, f12, C.muted, X0, 62, 330, 20);
+  txt(telFax, f12, C.muted, X0 + W - 340, 28, 340, 20, "R");
+  txt(H.Address, f12, C.muted, X0 + W - 340, 50, 340, 20, "R");
+  fillR(X0, 92, W, 2, 1, C.accent);
+  return 94;
+}
+
+function formatTax(raw) {
+  raw = String(raw || "").trim().replace(/（/g, "(").replace(/）/g, ")");
+  if (!raw) return ["", ""];
+  const m = raw.match(/\d[\d\-\s]{6,}\d/);
+  if (!m) return [raw, ""];
+  const digits = m[0].replace(/\D/g, "");
+  const main = digits.length === 8 ? digits.slice(0, 4) + "-" + digits.slice(4) : m[0].trim();
+  let rest = (raw.slice(0, m.index) + raw.slice(m.index + m[0].length)).trim();
+  if (rest && !rest.startsWith("(")) rest = "(" + rest.replace(/^\(|\)$/g, "") + ")";
+  return [main, rest];
+}
+
+function drawAgency(y) {
+  const A = P.agency || {}, badge = !!P.data?.QuoteBadge, aw = badge ? W - 262 : W;
+  if (badge) {
+    fillR(X0 + W - 250, y + 2, 250, 52, 12, C.coral);
+    txt("報價單", f22b, C.white, X0 + W - 250, y + 4, 250, 28, "C");
+    txt("尚未保留訂房", f13b, C.white, X0 + W - 250, y + 30, 250, 22, "C");
+  }
+  txt(A.Name, f22b, C.text, X0, y, aw, 32);
+  let yy = y + 34;
+  if (A.Address) { txt(A.Address, f12, C.muted, X0, yy, W, 20); yy += 20; }
+  const contact = [A.Tel ? "TEL " + A.Tel : "", A.Fax ? "FAX " + A.Fax : "", A.Emergency ? "緊急聯絡人 " + A.Emergency : "", A.Contact || ""].filter(Boolean).join("    ");
+  if (contact) { txt(contact, f12, C.muted, X0, yy, aw, 20); yy += 20; }
+  return badge ? Math.max(yy, y + 56) : yy;
+}
+
+function drawInfo(d, y) {
+  const infoH = d.IsQuote ? 62 : 112;
+  fillR(X0, y, W, infoH, 14, C.soft);
+  const dt = d.Date;
+  let date = `${dt.getFullYear() - 1911}年${dt.getMonth() + 1}月${dt.getDate()}日  週${WK[dt.getDay()]}`;
+  if (d.Nights > 1) date += `  ～ ${md(addDays(dt, d.Nights))}`;
+  field(X0 + 18, y + 8, 330, d.Nights > 1 ? "入住日期（～退房）" : "入住日期", date, f18b);
+  if (d.IsQuote) {
+    field(X0 + 360, y + 8, 110, "天數", d.Nights + " 晚", f18b);
+    field(X0 + 480, y + 8, 220, "帳單日期", ymd(today()), f16b);
+    return y + infoH;
+  }
+  field(X0 + 360, y + 8, 230, "團號", d.GroupNo, f16b);
+  field(X0 + 600, y + 8, 96, "天數", d.Nights + " 晚", f18b);
+  field(X0 + 18, y + 60, W - 36, "領隊 / 房型", d.GuideInfo, f16b);
+  return y + infoH;
+}
+
+function drawRooms(d, y) {
+  const anyN = d.Rooms.some(r => r.Nights > 1) || d.FocLines.some(f => f.Nights > 1);
+  const mf = P.rowH < 24 ? f12 : f14, foc = d.FocLines;
+  const colW = (head, vals, min) => { let mx = measure(head, f13); for (const v of vals) mx = Math.max(mx, measure(String(v ?? ""), mf)); return Math.max(min, Math.ceil(mx) + 30); };
+  const wType = colW("房型", d.Rooms.map(r => r.RoomType).concat(foc.length ? ["F.O.C"] : []), 90);
+  const wCnt = colW("間數", d.Rooms.map(r => num(r.Count)).concat(foc.map(f => num(f.Count))), 64);
+  const wPrice = colW("單價", d.Rooms.map(r => num(r.UnitPrice)).concat(foc.map(f => `(${num(f.UnitPrice)})`)), 64);
+  const wN = colW("晚數", d.Rooms.map(r => String(r.Nights)), 64);
+  const wSub = colW("小計", d.Rooms.map(r => num(sub(r))).concat(foc.map(f => `(${num(sub(f))})`)), 64);
+  const defs = [["日期", 124, "L"], ["房型", wType, "L"], ["間數", wCnt, "C"], ["單價", wPrice, "R"]];
+  if (anyN) defs.push(["晚數", wN, "C"]);
+  defs.push(["小計", wSub, "R"], ["備註", 0, "L"]);
+  const cw = defs.map(x => x[1]), last = cw.length - 1;
+  cw[last] = W - cw.reduce((a, b) => a + b, 0);
+  if (cw[last] < 90) { cw[1] -= 90 - cw[last]; cw[last] = 90; }
+
+  fillR(X0, y, W, 30, 10, C.accent);
+  let x = X0;
+  for (let i = 0; i < cw.length; i++) { txt(defs[i][0], f13, C.white, x + 12, y, cw[i] - 24, 30, defs[i][2]); x += cw[i]; }
+
+  let ry = y + 34; const rh = P.rowH;
+  const rowFont = rh < 24 ? f12 : f14, focFont = rh < 24 ? f12 : f13, dateW = cw[0], remarkX = X0 + W - cw[last];
+  const cells = (vals, color, font) => {
+    let cx = X0 + dateW;
+    for (let i = 1; i < cw.length; i++) { txt(vals[i - 1], i === last ? (rh < 24 ? f11 : f12) : font, color, cx + 10, ry, cw[i] - 20, rh, defs[i][2]); cx += cw[i]; }
+  };
+  const days = [...new Set(d.Rooms.map(r => r.Day).concat(foc.map(f => f.Day)))].sort((a, b) => a - b);
+  if (!days.length) for (let i = 0; i < 4; i++) { line(X0, ry + rh, X0 + W, ry + rh); ry += rh; }
+  days.forEach((day, di) => {
+    const rows = d.Rooms.map((r, i) => i).filter(i => d.Rooms[i].Day === day);
+    const focs = foc.filter(f => f.Day === day);
+    const lines = rows.length + focs.length;
+    const date = addDays(d.Date, day);
+    let label = rows.length ? d.Rooms[rows[0]].DateText : focs.length ? focs[0].DateText : "";
+    if (!label) label = md(date);
+    const bn = blockNights(d, day);
+    const multi = bn > 1 && (label.includes("～") || label.includes("、"));
+    if (!multi) label += `（${WK[date.getDay()]}）`;
+    const lf = rh < 24 ? f12 : multi ? f13b : f14b;
+    const labelRows = measure(label, lf) > dateW - 14 ? 2 : 1;
+    const need = labelRows + (multi ? 2 : 1);
+    const minRows = P.compact || d.IsQuote ? need : Math.max(need, days.length === 1 ? 4 : 2);
+    const blockRows = Math.max(minRows, lines), top = ry, blockH = blockRows * rh;
+    if (di > 0) line(X0, top - 1, X0 + W, top - 1, C.accent, 2);
+    g.fillStyle = C.soft; g.fillRect(X0, top + 1, dateW, blockH - 1);
+    txt(label, lf, C.text, X0 + 8, top + 2, dateW - 10, rh * labelRows - 2, labelRows > 1 ? "WC" : "L");
+    const total = dayTotal(d, day), tf = rh < 24 ? f12 : f13b;
+    let ty = top + rh * labelRows;
+    if (multi) {
+      txt("每日", f11, C.muted, X0 + 10, ty, 40, rh); txt("$" + num(total / bn), tf, C.text, X0 + 34, ty, dateW - 42, rh, "R"); ty += rh;
+      txt(`${bn}晚合計`, f11, C.muted, X0 + 10, ty, 60, rh); txt("$" + num(total), tf, C.accent, X0 + 50, ty, dateW - 58, rh, "R");
+    } else { txt("合計", f11, C.muted, X0 + 10, ty, 40, rh); txt("$" + num(total), tf, C.accent, X0 + 34, ty, dateW - 42, rh, "R"); }
+    for (const i of rows) {
+      const r = d.Rooms[i];
+      P.hits.push({ x: remarkX, y: ry, w: cw[last], h: rh, kind: "remark", index: i });
+      const v = [r.RoomType, num(r.Count), num(r.UnitPrice)]; if (anyN) v.push(String(r.Nights)); v.push(num(sub(r)), r.Remark);
+      cells(v, C.text, rowFont);
+      line(X0 + dateW, ry + rh, X0 + W, ry + rh); ry += rh;
+    }
+    for (const f of focs) {
+      const v = ["F.O.C", num(f.Count), `(${num(f.UnitPrice)})`]; if (anyN) v.push(String(f.Nights)); v.push(`(${num(sub(f))})`, f.Remark || "");
+      cells(v, C.muted, focFont);
+      line(X0 + dateW, ry + rh, X0 + W, ry + rh); ry += rh;
+    }
+    ry = top + blockH;
+    line(X0, ry, X0 + W, ry);
+  });
+  return ry;
+}
+
+// ---- 帳單上可以點的方框 / 可以輸入的欄位 ----
+function isChecked(d, key) {
+  if (key === "remit") return !!d.RemitPaid;
+  if (key === "card") return !!d.CardPaid;
+  return !!(d.Checks && d.Checks[key]);
+}
+function checkText(d, x, y, h, text, font, chk = false, gap = 26, key = null) {
+  if (key) chk = isChecked(d, key);
+  box(x, y + (h - 18) / 2, 18, chk);
+  const nx = x + 24, tw = Math.ceil(measure(text, font));
+  txt(text, font, C.text, nx, y, tw + 8, h);
+  if (key) P.hits.push({ x: x - 2, y: y + 2, w: nx + tw + 6 - x, h: h - 4, kind: "check", key });
+  return nx + tw + gap;
+}
+function textField(d, x1, x2, y, h, key, value, font) {
+  if (value) txt(value, font, C.accent, x1 + 2, y, x2 - x1 - 2, h);
+  line(x1, y + h - 9, x2, y + h - 9);
+  P.hits.push({ x: x1, y: y + 2, w: x2 - x1, h: h - 4, kind: "text", key });
+  return x2;
+}
+function pill(x, y, text) {
+  const tw = Math.ceil(measure(text, f13b));
+  fillR(x, y, tw + 20, 24, 12, C.accent);
+  txt(text, f13b, C.white, x, y, tw + 20, 24, "C");
+}
+function stampSize(img) {
+  const mmv = Math.min(70, Math.max(20, +S.app.settings.InvoiceStampMm || 45));
+  const sw = Math.round(mmv * A4W / 210);
+  return [sw, Math.min(260, img ? Math.round(sw * img.naturalHeight / img.naturalWidth) : Math.round(sw * .7))];
+}
+
+// 訂金單的應付訂金比例（資料存放可改）：散客 / 國旅 / 學生團各自設定
+function depositPct(d) {
+  const st = S.app.settings;
+  const v = d.IsQuote ? st.FitDepositPercent : d.IsStudent ? st.StudentDepositPercent : st.DomesticDepositPercent;
+  return Math.min(100, Math.max(0, Math.round(+v || 0)));
+}
+const depositDue = (d, total) => Math.round(total * depositPct(d) / 100);
+
+function drawNotes(d, y) {
+  if (d.IsQuote) y = drawFitTop(d, y);
+  else {
+    const sh = 74, slip = !!d.DepositSlip;
+    const totW = 216, depW = slip ? 160 : 86, balW = slip ? 0 : 94;
+    const boxesW = totW + 8 + depW + (balW ? 8 + balW : 0), leftW = W - boxesW - 12;
+    let ly = y;
+    if (d.ParkingText && !slip) { txt("＊ " + d.ParkingText, d.ParkingFree ? f16b : f13, d.ParkingFree ? C.red : C.muted, X0, ly, leftW, 26); ly += 28; }
+    const gnote = d.GroupNote || "";
+    const gnH = gnote ? wrapH(gnote, f13, leftW - 24) : 20;
+    const noteBoxH = Math.max(sh - (ly - y), 22 + gnH + 8);
+    fillR(X0, ly, leftW, noteBoxH, 12, C.soft);
+    txt("團體備註", f11, C.muted, X0 + 12, ly + 4, 120, 18);
+    txt(gnote, f13, C.text, X0 + 12, ly + 22, leftW - 24, gnH + 4, "W");
+    P.hits.push({ x: X0, y: ly, w: leftW, h: noteBoxH, kind: "groupNote" });
+    const leftBottom = ly + noteBoxH, tot = totals(d), tx = X0 + W - boxesW, dx = tx + totW + 8;
+    if (slip) {
+      // 訂金單：應付訂金（總房費 30%）最明顯
+      const due = depositDue(d, tot.total);
+      fillR(tx, y, totW, sh, 12, C.soft);
+      txt("總房費", f11, C.muted, tx + 12, y + 5, 120, 18);
+      txt("$" + num(tot.total), f16b, C.text, tx + 8, y + 30, totW - 18, 28, "R");
+      fillR(dx, y, depW, sh, 12, C.coral);
+      txt(`應付訂金（${depositPct(d)}%）`, f11, C.white, dx + 12, y + 5, depW - 16, 18);
+      txt("$" + num(due), f22b, C.white, dx + 6, y + 24, depW - 16, 34, "R");
+    } else {
+      fillR(tx, y, totW, sh, 12, C.coral);
+      txt("總房費", f11, C.white, tx + 14, y + 5, 120, 18);
+      txt("$" + num(tot.total), f22b, C.white, tx + 10, y + 20, totW - 24, 30, "R");
+      txt("請於入住日前匯清房費，謝謝！", f11, C.white, tx + 10, y + 50, totW - 20, 20, "R");
+      fillR(dx, y, depW, sh, 12, C.soft);
+      txt("訂金", f11, C.muted, dx + 10, y + 5, 70, 16);
+      txt(num(d.Deposit), f14b, C.text, dx + 6, y + 30, depW - 16, 26, "R");
+      const bx = dx + depW + 8;
+      fillR(bx, y, balW, sh, 12, C.soft);
+      txt("尾款", f11, C.muted, bx + 10, y + 5, 70, 16);
+      txt(num(tot.balance), f14b, C.text, bx + 6, y + 30, balW - 16, 26, "R");
+    }
+    y = Math.max(y + sh, leftBottom) + 10;
+  }
+
+  if (d.RoomTypeNote) for (const ln of d.RoomTypeNote.split("\n")) { txt(ln.trim(), f12, C.text, X0, y, W, 20); y += 22; }
+  y += 6;
+  if (d.Domestic && !d.DepositSlip) y = drawDomestic(d.Domestic, y) + 10;
+  if (d.IsQuote) return drawQuoteTerms(d, y + 2);
+
+  // 匯款資訊｜旅行社統編（團體）｜飯店確認（＋發票章）
+  const H = P.hotel || {}, groupTax = !d.Domestic;
+  const stamp = !!d.ShowInvoiceStamp, stampImg = stamp ? getImg(P.hotel, "stamp", false) : null;
+  const [sw, sth] = stamp ? stampSize(stampImg) : [0, 0];
+  const rightW = Math.max(170, stamp ? sw + 20 : 0), taxW = groupTax ? 220 : 0, confH = stamp ? 86 + sth + 8 : 90;
+  const bankW = W - (taxW ? taxW + 8 : 0) - rightW - 8;
+  const bankNote = H.BankNote || "";
+  const noteH = bankNote ? wrapH(bankNote, f10, bankW - 28) : 0;
+  const h = Math.max(96, 28 + 63 + (noteH ? noteH + 4 : 0) + 8, confH);
+  fillR(X0, y, bankW, h, 14, C.soft);
+  txt("匯款資訊", f11, C.muted, X0 + 14, y + 8, 200, 18);
+  [["抬頭", H.BankAccountName], ["行別", H.BankName], ["帳號", H.BankAccountNo]].forEach(([k, v], i) => {
+    const by = y + 28 + i * 21;
+    txt(k, f12, C.muted, X0 + 14, by, 40, 20);
+    txt(v || "", i === 2 ? f14b : f13, C.text, X0 + 56, by, bankW - 66, 20);
+  });
+  if (noteH) txt(bankNote, f10, C.muted, X0 + 14, y + 93, bankW - 28, noteH + 2, "W");
+  let rx = X0 + bankW + 8;
+  if (groupTax) {
+    fillR(rx, y, taxW, h, 14, C.soft);
+    txt("旅行社統編（若有誤，請更正）", f11, C.muted, rx + 14, y + 8, taxW - 20, 18);
+    if (d.GeneralInvoice) txt("一般發票（免打統編）", f14b, C.accent, rx + 14, y + 32, taxW - 24, 28);
+    else {
+      const [main, tnote] = formatTax(P.agency?.TaxId);
+      txt(main, f18b, C.accent, rx + 14, y + 32, taxW - 24, 28);
+      if (tnote) txt(tnote, f11, C.text, rx + 14, y + 62, taxW - 24, 22);
+    }
+    rx += taxW + 8;
+  }
+  fillR(rx, y, rightW, h, 14, C.soft);
+  txt("飯店確認", f11, C.muted, rx + 14, y + 8, 120, 16);
+  txt(d.ConfirmName, f16b, C.text, rx + 14, y + 30, rightW - 28, 26);
+  txt(ymd(d.ConfirmDate || today()), f13, C.muted, rx + 14, y + 58, rightW - 28, 22);
+  P.hits.push({ x: rx, y, w: rightW, h: 86, kind: "confirm" });
+  if (stampImg) g.drawImage(stampImg, rx + (rightW - sw) / 2, y + 86, sw, sth);
+  else if (stamp) txt("（尚未上傳發票章）", f11, C.muted, rx, y + 86, rightW, 24, "C");
+  return y + h;
+}
+
+// 國旅 / 學生團：結帳方式｜統一編號｜發票（＋寄送地址）
+function drawDomestic(dm, y) {
+  const mail = dm.InvoiceTo === "寄回公司" && (dm.InvoiceAddress || "").trim() !== "";
+  const gap = 28, pay = dm.PayMethod || "", tax = dm.AskTaxId ? "現場詢問" : (dm.TaxId || "");
+  const taxShow = tax || "（未提供）";
+  const mw = (label, v, f) => Math.ceil(Math.max(measure(label, f12), measure(v, f))) + 6;
+  const payW = Math.max(80, mw("結帳方式", pay, f14b));
+  const taxW = Math.min(260, Math.max(90, mw("統一編號", taxShow, tax ? f14b : f13)));
+  const x1 = X0 + 18, x2 = x1 + payW + gap, x3 = x2 + taxW + gap, invW = X0 + W - 14 - x3;
+  const addr = mail ? "寄送地址：" + dm.InvoiceAddress : "";
+  const addrH = mail ? wrapH(addr, f12, invW) : 0;
+  const h = Math.max(60, 8 + 18 + 30 + (mail ? addrH + 2 : 0) + 6);
+  fillR(X0, y, W, h, 14, C.soft);
+  field(x1, y + 8, payW, "結帳方式", pay, f14b);
+  txt("統一編號", f12, C.muted, x2, y + 8, taxW, 18);
+  const fits = !tax || measure(tax, f14b) <= taxW;
+  txt(taxShow, !tax ? f13 : fits ? f14b : f12, !tax ? C.muted : C.text, x2, y + 26, taxW, h - 30, "W");
+  field(x3, y + 8, invW, "發票", dm.InvoiceTo, f14b);
+  if (mail) txt(addr, f12, C.text, x3, y + 54, invW, addrH + 2, "W");
+  return y + h;
+}
+
+// 訂金單說明：「●」重點（米黃底）、「※」其他住宿說明；{期限} 換成團檔的訂金期限
+function drawDepositNotes(d, y) {
+  const st = S.app.settings;
+  const raw = (d.IsStudent ? st.StudentDepositNotes : st.DomesticDepositNotes) || "";
+  const deadline = d.DepositDeadline || "＿＿＿";
+  const top = y;
+  const lines = raw.replace(/\r/g, "").split("\n").map(l => l.trim().replace(/^"|"$/g, "").replace(/\{期限\}/g, deadline)).filter(Boolean);
+  const keys = lines.filter(l => l.startsWith("●")).map(l => l.replace(/^●/, "").trim());
+  const notes = lines.filter(l => !l.startsWith("●") && !l.startsWith("其他住宿說明")).map(l => l.replace(/^※/, "").trim());
+  if (keys.length) {
+    const hs = keys.map(k => wrapH(k, f14b, W - 60));
+    const kh = 14 + hs.reduce((a, b) => a + b, 0) + 8 * (keys.length - 1) + 12;
+    fillR(X0, y, W, kh, 12, C.cream);
+    let ky = y + 12;
+    keys.forEach((k, i) => {
+      g.fillStyle = C.coral; g.beginPath(); g.arc(X0 + 24, ky + 11, 4, 0, Math.PI * 2); g.fill();
+      txt(k, f14b, C.text, X0 + 36, ky, W - 52, hs[i] + 2, "W"); ky += hs[i] + 8;
+    });
+    y += kh + 10;
+  }
+  if (notes.length) {
+    const hs = notes.map(n => wrapH(n, f12, W - 56));
+    const nh = 36 + hs.reduce((a, b) => a + b, 0) + 4 * notes.length + 10;
+    fillR(X0, y, W, nh, 12, C.soft);
+    pill(X0 + 14, y + 8, "其他住宿說明");
+    let ny = y + 40;
+    notes.forEach((n, i) => { txt("※", f12, C.accent, X0 + 16, ny, 20, 18); txt(n, f12, C.text, X0 + 36, ny, W - 50, hs[i] + 2, "W"); ny += hs[i] + 4; });
+    y += nh;
+  }
+  P.hits.push({ x: X0, y: top, w: W, h: Math.max(10, y - top), kind: "notes", student: !!d.IsStudent });
+  return y;
+}
+
+// 散客金額列：一般｜訂金單｜報價單；下面一整排是備註
+function drawFitTop(d, y) {
+  const sh = 74, gap = 8, slip = !!d.DepositSlip, quoteOnly = !!d.QuoteBadge && !slip;
+  let w;
+  if (slip) { const inner = W - gap * 3, a1 = Math.floor(inner * .21), a2 = Math.floor(inner * .23), a4 = Math.floor(inner * .2); w = [a1, a2, inner - a1 - a2 - a4, a4]; }
+  else if (quoteOnly) { const a1 = Math.floor((W - gap * 2) / 4); w = [W - gap * 2 - a1 * 2, a1, a1]; }   // 備註 1/2｜總金額｜訂房確認
+  else { const a1 = Math.floor((W - gap * 3) * .34), a2 = Math.floor((W - gap * 3) * .2); w = [a1, a2, a2, W - gap * 3 - a1 - a2 * 2]; }
+  const note = d.GroupNote || "";
+  let rowH = sh;
+  if (quoteOnly) {
+    // 報價單：備註放在金額列最左邊（1/2），字多時整列一起長高
+    const nh = note ? wrapH(note, f13, w[0] - 28) : 20;
+    rowH = Math.max(sh, 24 + nh + 8);
+    fillR(X0, y, w[0], rowH, 12, C.soft);
+    txt("備註", f11, C.muted, X0 + 14, y + 4, 120, 18);
+    txt(note, f13, C.text, X0 + 14, y + 24, w[0] - 28, nh + 4, "W");
+    P.hits.push({ x: X0, y, w: w[0], h: rowH, kind: "groupNote" });
+  }
+  let x = X0; const rc = w.map(ww => { const r = [x, y, ww, rowH]; x += ww + gap; return r; });
+  if (quoteOnly) rc.shift();
+  const tot = totals(d), [tX, , tW] = rc[0];
+  if (slip) {
+    const due = depositDue(d, tot.total);
+    fillR(...rc[0], 12, C.soft);
+    txt("總金額", f11, C.muted, tX + 12, y + 5, 120, 18);
+    txt("$" + num(tot.total), f16b, C.text, tX + 6, y + 30, tW - 16, 28, "R");
+    fillR(...rc[1], 12, C.coral);
+    txt(`應付訂金（${depositPct(d)}%）`, f11, C.white, rc[1][0] + 12, y + 5, rc[1][2] - 16, 18);
+    txt("$" + num(due), f22b, C.white, rc[1][0] + 6, y + 24, rc[1][2] - 16, 34, "R");
+    fillR(...rc[2], 12, C.cream);
+    txt(`訂金匯入期限為「${d.DepositDeadline || "＿＿＿"}」止，逾期未匯訂金，將自動取消訂房。`, f13b, C.creamDark, rc[2][0] + 12, y + 8, rc[2][2] - 22, sh - 16, "WC");
+  } else {
+    fillR(...rc[0], 12, C.coral);
+    txt("總金額", f11, C.white, tX + 14, y + 5, 120, 18);
+    txt("$" + num(tot.total), f22b, C.white, tX + 10, y + 20, tW - 24, 30, "R");
+    if (!quoteOnly) {
+      txt("請於入住日前匯清房費，謝謝！", f11, C.white, tX + 10, y + 50, tW - 20, 20, "R");
+      const [dX, , dW] = rc[1], [bX, , bW] = rc[2];
+      fillR(...rc[1], 12, C.soft);
+      txt("訂金", f11, C.muted, dX + 12, y + 5, 70, 16);
+      txt(num(d.Deposit), f14b, C.text, dX + 6, y + 30, dW - 16, 26, "R");
+      fillR(...rc[2], 12, C.soft);
+      txt("尾款", f11, C.muted, bX + 12, y + 5, 70, 16);
+      if (isChecked(d, "bal_done")) txt("已結清", f14b, C.accent, bX + 4, y + 30, bW - 10, 26, "R");
+      else txt(num(tot.balance), f14b, C.text, bX + 6, y + 30, bW - 16, 26, "R");
+    }
+  }
+  const cf = rc[rc.length - 1];
+  fillR(...cf, 12, C.confirm);
+  txt("訂房確認 人員/日期", f11, C.accent, cf[0] + 12, y + 5, cf[2] - 16, 18);
+  txt(`${d.ConfirmName || ""}${md(d.ConfirmDate || today())}`, f16b, C.text, cf[0] + 6, y + 30, cf[2] - 16, 28, "R");
+  P.hits.push({ x: cf[0], y, w: cf[2], h: sh, kind: "confirm" });
+  y += rowH + 10;
+  if (quoteOnly) return y;
+  const nH = note ? wrapH(note, f13, W - 28) : 20, nbH = Math.max(50, 24 + nH + 8);
+  fillR(X0, y, W, nbH, 12, C.soft);
+  txt("備註", f11, C.muted, X0 + 14, y + 4, 120, 18);
+  txt(note, f13, C.text, X0 + 14, y + 24, W - 28, nH + 4, "W");
+  P.hits.push({ x: X0, y, w: W, h: nbH, kind: "groupNote" });
+  return y + nbH + 10;
+}
+
+// 散客下半部：付款方式 → 發票提醒＋訂房/取消政策 → 已付訂金 → 由飯店人員填寫
+function drawQuoteTerms(d, y) {
+  const H = P.hotel || {};
+  fillR(X0, y, W, 28, 8, C.accent);
+  txt("付款方式", f14b, C.white, X0, y, W, 28, "C");
+  y += 34;
+  const cw2 = Math.floor((W - 10) * 2 / 5), lcW = cw2, rcX = X0 + cw2 + 10, rcW = W - cw2 - 10;
+  const bankNote = H.BankNote || "", bnH = bankNote ? wrapH(bankNote, f11, lcW - 28) : 0;
+  const leftH = 36 + 72 + (bnH ? bnH + 6 : 0) + 10;
+  const url = H.CardPayUrl || "（請到資料存放 → 刷卡網址 設定）";
+  const urlH = wrapH(url, f12, rcW - 28);
+  const tour = "如當日需要使用國旅卡結清費用，建議訂金以匯款方式為主", tourH = wrapH(tour, f11, rcW - 28);
+  const warn = "請務必於付款頁面★留言給商店★\n備註「入住日期」以便飯店查詢確認\n如完成付款，請再來電告知　謝謝您";
+  const warnH = wrapH(warn, f13b, rcW - 28 - 40) + 14;
+  const ch = Math.max(leftH, 36 + urlH + 4 + tourH + 8 + warnH + 12);
+  fillR(X0, y, lcW, ch, 12, C.soft);
+  pill(X0 + 12, y + 8, "匯款");
+  [["抬頭", H.BankAccountName], ["行別", H.BankName], ["帳號", H.BankAccountNo]].forEach(([k, v], i) => {
+    const by = y + 38 + i * 24;
+    txt(k, f12, C.muted, X0 + 12, by, 40, 22); txt(v || "", i === 2 ? f14b : f12, C.text, X0 + 50, by, lcW - 58, 22);
+  });
+  if (bnH) txt(bankNote, f11, C.muted, X0 + 14, y + 114, lcW - 28, bnH + 2, "W");
+  fillR(rcX, y, rcW, ch, 12, C.soft);
+  pill(rcX + 12, y + 8, "信用卡付款");
+  let ry = y + 38;
+  txt(url, f12, C.accent, rcX + 14, ry, rcW - 28, urlH + 2, "W"); ry += urlH + 4;
+  txt(tour, f11, C.muted, rcX + 14, ry, rcW - 28, tourH + 2, "W"); ry += tourH + 8;
+  fillR(rcX + 12, ry, rcW - 24, warnH, 8, "#fff9cd");
+  fillR(rcX + 12, ry, 34, warnH, 8, "#fade46");
+  txt("注", f14b, C.red, rcX + 12, ry + warnH / 2 - 20, 34, 20, "C");
+  txt("意", f14b, C.red, rcX + 12, ry + warnH / 2, 34, 20, "C");
+  txt(warn, f13b, C.text, rcX + 54, ry + 6, rcW - 72, warnH - 10, "WC");
+  y += ch + 8;
+
+  const stampImg = d.ShowInvoiceStamp ? getImg(P.hotel, "stamp", false) : null;
+  if (stampImg) { const [sw, sth] = stampSize(stampImg); g.drawImage(stampImg, X0 + W - sw - 12, y + 6, sw, sth); y += sth + 20; }
+
+  txt("※發票若需開統編，入住時告知櫃檯即可。", f14b, C.text, X0, y + 6, W, 24);
+  y += 34;
+  const pol = String(S.app.settings.FitPolicy || "").replace(/\r/g, "").split("\n").map(l => l.trim()).filter(Boolean);
+  if (pol.length) {
+    const head = pol[0].includes("∞") ? pol[0] : "∞飯店相關訂房/取消政策∞";
+    const items = pol[0].includes("∞") ? pol.slice(1) : pol;
+    const hs = items.map(t => wrapH(t, f12, W - 40));
+    const ph = 36 + hs.reduce((a, b) => a + b, 0) + 4 * items.length + 8;
+    fillR(X0, y, W, ph, 12, C.soft);
+    txt(head, f14b, C.accent, X0, y + 6, W, 24, "C");
+    let py = y + 34;
+    items.forEach((t, i) => { txt(t, f12, C.text, X0 + 20, py, W - 36, hs[i] + 2, "W"); py += hs[i] + 4; });
+    P.hits.push({ x: X0, y, w: W, h: ph, kind: "policy" });
+    y += ph;
+  }
+  y += 10;
+
+  // 已付訂金
+  const ph = 40;
+  fillR(X0, y, W, ph, 8, C.soft);
+  let px = X0 + 14;
+  txt("已付訂金：", f14b, C.text, px, y, 90, ph); px += 92;
+  const paid = (label, key, amt) => {
+    px = checkText(d, px, y, ph, label, f14b, false, 6, key);
+    const aw = 92;
+    txt("$", f14b, C.muted, px, y, 16, ph);
+    if (amt > 0) txt(num(amt), f14b, C.accent, px + 14, y, aw - 14, ph);
+    line(px + 14, y + ph - 9, px + aw, y + ph - 9);
+    P.hits.push({ x: px, y, w: aw, h: ph, kind: "amount", key });
+    px += aw + 18;
+  };
+  paid("已匯款", "remit", d.RemitAmount); paid("已刷卡", "card", d.CardAmount);
+  const wt = "處理人＋日期：";
+  txt(wt, f13b, C.text, px, y, 140, ph);
+  textField(d, px + Math.ceil(measure(wt, f13b)) + 2, X0 + W - 14, y, ph, "handler", d.HandlerText, f13b);
+  y += ph + 10;
+
+  // 由飯店人員填寫【最終確認 FINAL】
+  const lw = 112, rh = 36, tableTop = y, border = "#969696";
+  g.fillStyle = C.confirm; g.fillRect(X0, y, W, 32);
+  txt("由飯店人員填寫　　【最 終 確 認  FINAL】", f15b, C.accent, X0, y, W, 32, "C");
+  y += 32; line(X0, y, X0 + W, y, border);
+  const labelTop = y;
+  const row = (label, content) => {
+    g.fillStyle = C.soft; g.fillRect(X0, y, lw, rh);
+    txt(label, f14b, C.text, X0, y, lw, rh, "C");
+    content(X0 + lw + 14, y); y += rh; line(X0, y, X0 + W, y, border);
+  };
+  row("當日聯絡人", (x0, yy) => {
+    let nx = checkText(d, x0, yy, rh, "同訂房者", f14, false, 26, "contact_same");
+    nx = checkText(d, nx, yy, rh, "改聯絡：", f14, false, 4, "contact_change");
+    textField(d, nx, X0 + W - 16, yy, rh, "contact_change_text", d.Texts?.contact_change_text || "", f14);
+  });
+  row("早餐提醒", (x0, yy) => {
+    const nx = checkText(d, x0, yy, rh, H.BreakfastText || "", f14, false, 26, "bf_time");
+    checkText(d, nx, yy, rh, "無使用早餐", f14, false, 26, "bf_none");
+  });
+  if (d.EarlyBreakfast) row("", (x0, yy) => { box(x0, yy + (rh - 18) / 2, 18, true); txt(H.EarlyBreakfastText || "", f14, C.text, x0 + 24, yy, X0 + W - x0 - 34, rh); });
+  if (d.FitBuses > 0) row("車位提醒", (x0, yy) => { box(x0, yy + (rh - 18) / 2, 18, true); txt(`提供${d.FitBuses}台免費遊覽車位`, f14b, C.text, x0 + 24, yy, X0 + W - x0 - 34, rh); });
+  else row("車位提醒", (x0, yy) => checkText(d, x0, yy, rh, H.ParkingNote || "", f14, false, 26, "park"));
+  const top = y;
+  g.fillStyle = C.soft; g.fillRect(X0, top, lw, rh * 3);
+  txt("尾款", f14b, C.text, X0, top + 18, lw, 24, "C");
+  checkText(d, X0 + 22, top + rh + 10, rh, "已結清", f14b, false, 26, "bal_done");
+  const pays = [["將由當日聯絡人結清", "改 付款人結清："], ["會於入住當日前「匯款」結清，櫃檯務必再確認。"], ["由入住房客各自結清後，訂金／傳刷單再退還給訂房者即可。"]];
+  let pk = 0;
+  pays.forEach((items, ii) => {
+    let nx = X0 + lw + 14;
+    for (const t of items) nx = checkText(d, nx, y, rh, t, f14, false, t.endsWith("：") ? 4 : 26, "bal_" + (pk++));
+    if (items[items.length - 1].endsWith("：")) textField(d, nx, X0 + W - 16, y, rh, "payer_text", d.Texts?.payer_text || "", f14);
+    y += rh; line(ii === pays.length - 1 ? X0 : X0 + lw, y, X0 + W, y, border);
+  });
+  g.strokeStyle = border; g.lineWidth = 1; g.strokeRect(X0 + .5, tableTop + .5, W - 1, y - tableTop);
+  g.beginPath(); g.moveTo(X0 + lw + .5, labelTop); g.lineTo(X0 + lw + .5, y); g.stroke();
+  return y + 6;
+}
+
+function drawFooter(y) {
+  const H = 76, gap = 6, w = [70, 112, 0, 128, 196];
+  w[2] = W - w.reduce((a, b) => a + b, 0) - gap * (w.length - 1);
+  let x = X0; const cells = w.map(cw => { const c = [x, y, cw, H]; x += cw + gap; return c; });
+  fillR(...cells[0], 12, C.accent);
+  txt("櫃檯", f14b, C.white, cells[0][0], y + 16, cells[0][2], 22, "C");
+  txt("專用", f14b, C.white, cells[0][0], y + 38, cells[0][2], 22, "C");
+  const checkCentered = (c, t) => {
+    const tw = measure(t, f14b), tot = 18 + 8 + tw, sx = c[0] + (c[2] - tot) / 2, cy = c[1] + c[3] / 2;
+    box(sx, cy - 9, 18, false); txt(t, f14b, C.text, sx + 26, cy - 12, tw + 4, 24);
+  };
+  fillR(...cells[1], 12, C.soft); checkCentered(cells[1], "已付訖");
+  const head = (c, t) => { fillR(...c, 12, C.soft); txt(t, f13b, C.text, c[0], c[1] + 4, c[2], 28, "C"); };
+  const writeField = c => fillR(c[0] + 10, c[1] + 34, c[2] - 20, c[3] - 42, 8, "#fff");
+  head(cells[2], "發票號碼(全)"); writeField(cells[2]);
+  head(cells[3], "團體發票表"); checkCentered([cells[3][0], y + 32, cells[3][2], H - 36], "已登錄");
+  head(cells[4], "處理人員&日期"); writeField(cells[4]);
+}
+
+// ======================================================================
+// 帳單畫面（團體 / 國旅 / 學生團 / 散客 共用一個畫面，各自記住自己的輸入）
+// ======================================================================
+const KINDS = {
+  group: { name: "團體帳單", save: false },
+  domestic: { name: "國旅帳單", save: true },
+  student: { name: "學生團帳單", save: true },
+  fit: { name: "散客帳單", save: true }
+};
+function blankState(kind) {
+  return {
+    hotelId: "", paste: "", nights: 1, focManual: false, foc: 0, deposit: 0, roomNote: "", buses: kind === "fit" ? 0 : 1, stamp: false,
+    driverGuest: false, generalInvoice: false, priceHotelId: "", tiers: {}, remarks: {}, groupNote: null, confirm: null,
+    payCompany: false, askTax: false, tax: "", invMail: false, invAddr: "",
+    students: 0, staff: [0, 0, 0, 0, 0, 0, 0, 0],
+    remitPaid: false, remitAmount: 0, cardPaid: false, cardAmount: 0, checks: {}, texts: {}, handler: "", earlyBf: false, fitBuses: 0,
+    depositSlip: false, quoteBadge: false, manualLines: null
+  };
+}
+const TABS = {};
+for (const k in KINDS) TABS[k] = { kind: k, B: Object.assign(blankState(k), lsGet("hb.draft." + k, {})), rec: null, undo: [], undoTimer: null, res: null, dayLabels: [] };
+let K = "group";
+let zoom = lsGet("hb.zoom", 1);
+const me = () => lsGet("hb.user", "");
+const T = () => TABS[K];
+const isDom = () => K === "domestic" || K === "student";
+
+function hotelById(id) { return S.app.hotels.find(h => h.id === id) || null; }
+function curHotel() { const hs = sortedHotels(), h = hotelById(T().B.hotelId); return h && hs.includes(h) ? h : hs[0] || null; }
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// ---------- 右邊方框 ----------
+function cardsHtml() {
+  const k = K, fit = k === "fit", student = k === "student", dom = isDom();
+  const paste = `<div class="card"><h3 class="c-accent">團檔資料<button class="warn" id="warnBtn" title="看提醒">▲</button></h3>
+    <textarea data-f="paste" id="paste" rows="3" wrap="off" placeholder="Ctrl+V 貼上"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn sm" data-a="clear">清除</button><span class="muted small" id="pasteHint"></span></div>
+    <div class="result" id="result"></div></div>`;
+  let rows = `<span class="lbl">天數（晚）</span><input type="number" data-f="nights" min="1" max="30">`;
+  if (!student && !fit) rows += `<span class="lbl">F.O.C 間數</span><div><input type="number" data-f="foc" min="0" max="50" step="0.5" style="width:90px"><label class="chk tiny"><input type="checkbox" data-f="focManual">自行輸入</label></div>`;
+  if (!fit) rows += `<span class="lbl">訂金</span><input type="number" data-f="deposit" min="0" step="1000">`;
+  rows += `<span class="lbl">${k === "group" ? "特殊備註" : "房型說明"}</span><input type="text" data-f="roomNote">`;
+  if (!fit) rows += `<span class="lbl">免費車位</span><div class="row" style="flex-wrap:nowrap;gap:6px"><input type="number" data-f="buses" min="0" max="20" class="n2">台<span class="muted tiny">（0 = 不提供）</span></div>`;
+  rows += `<span class="lbl">選項</span><label class="chk"><input type="checkbox" data-f="stamp">蓋發票章</label>`;
+  if (k === "group") rows += `<span class="lbl">司導房</span><label class="chk"><input type="checkbox" data-f="driverGuest">司導房併客房（湊免停）</label>
+    <span class="lbl">發票</span><div class="row"><label class="chk"><input type="radio" name="inv" data-f="invTax">開統編</label><label class="chk"><input type="radio" name="inv" data-f="generalInvoice">一般發票（免打統編）</label></div>`;
+  if (fit) rows += `<span class="lbl">早餐</span><label class="chk"><input type="checkbox" data-f="earlyBf">顯示「早餐可提早 15 分」提醒</label>`;
+  rows += `<span class="lbl">計價飯店</span><select data-f="priceHotelId" id="priceHotel"></select>`;
+  if (fit) rows += `<span class="lbl">免費遊覽車位</span><div class="row" style="flex-wrap:nowrap;gap:6px"><input type="number" data-f="fitBuses" min="0" max="20" class="n2">台</div>`;
+  if (dom) rows += `<span class="lbl">功能</span><div class="row"><button class="btn sm" data-a="slip" id="bSlip">訂金單</button></div>`;
+  if (fit) rows += `<span class="lbl">功能</span><div class="row"><button class="btn sm" data-a="quote" id="bQuote">報價單</button><button class="btn sm" data-a="slip" id="bSlip">訂金單</button><button class="btn sm" data-a="subject">主旨</button></div>`;
+  const setting = `<div class="card"><h3 class="c-coral">帳單設定</h3><div class="grid">${rows}</div></div>`;
+  const stu = !student ? "" : `<div class="card"><h3 class="c-cream">學生團明細</h3>
+    <div class="grid"><span class="lbl">學生人數</span><div class="row" style="flex-wrap:nowrap"><input type="number" data-f="students" min="0" style="width:100px;flex:none"><span class="muted small">人 × 每人價</span></div></div>
+    <div class="stu"><span></span><span class="h">D</span><span class="h">T</span><span class="h">招待 D</span><span class="h">招待 T</span>
+    <span>老師</span>${[0, 1, 2, 3].map(i => `<input type="number" min="0" data-staff="${i}">`).join("")}
+    <span>司領</span>${[4, 5, 6, 7].map(i => `<input type="number" min="0" data-staff="${i}">`).join("")}</div></div>`;
+  const night = `<div class="card nights"><h3 class="c-cream">每晚價別（可自行更改）</h3><div id="nightRows"></div>
+    ${k === "group" ? "" : `<div class="linesum" id="lineSum"></div><button class="btn pri" data-a="lines">編輯每晚價別…</button>`}</div>`;
+  const domCard = !dom ? "" : `<div class="card"><h3 class="c-accent">結帳與發票</h3><div class="grid">
+    <span class="lbl">結帳方式</span><div class="row"><label class="chk"><input type="radio" name="pay" data-f="payCash">領隊現金結清</label><label class="chk"><input type="radio" name="pay" data-f="payCompany">公司結清</label></div>
+    <span class="lbl">統一編號</span><input type="text" data-f="tax">
+    <span></span><label class="chk"><input type="checkbox" data-f="askTax">現場詢問統編</label>
+    <span class="lbl">發票</span><div class="row"><label class="chk"><input type="radio" name="invTo" data-f="invHand">直接給領隊</label><label class="chk"><input type="radio" name="invTo" data-f="invMail">寄回公司</label></div>
+    <span class="lbl">寄送地址</span><input type="text" data-f="invAddr"></div></div>`;
+  const saved = !KINDS[k].save ? "" : `<div class="card"><h3 class="c-muted">已存帳單</h3><div class="muted small" id="savedSum">讀取中…</div>
+    <div class="row" style="margin-top:10px"><button class="btn pri sm" data-a="save">儲存目前帳單</button><button class="btn sm" data-a="savedList">查看已存帳單</button></div></div>`;
+  return { paste, setting, stu, night, dom: domCard, saved };
+}
+const DEFAULT_LAYOUT = {
+  group: [["paste", "setting"], ["night"]],
+  domestic: [["paste", "setting"], ["night", "dom", "saved"]],
+  student: [["paste", "setting", "stu"], ["night", "dom", "saved"]],
+  fit: [["paste", "setting", "saved"], ["night"]]
+};
+// 方框排列（大家共用）：S.app.layout[種類] = [[左排], [右排]]
+function layoutOf(k, html) {
+  const def = DEFAULT_LAYOUT[k], saved = S.app.layout?.[k];
+  const ok = id => html[id];
+  const cols = Array.isArray(saved) && saved.length === 2 ? saved.map(c => (c || []).filter(ok)) : def.map(c => c.filter(ok));
+  const used = new Set(cols.flat());
+  def.forEach((c, i) => c.forEach(id => { if (ok(id) && !used.has(id)) cols[i].push(id); }));
+  return cols;
+}
+
+function renderCards() {
+  const html = cardsHtml(), [a, b] = layoutOf(K, html);
+  const wrap = id => html[id].replace('<div class="card', `<div data-card="${id}" class="card`).replace(/<h3 class="([^"]+)">/, '<h3 class="$1"><span class="grip" title="按住拖曳，可換位置">⠿</span>');
+  $("colA").innerHTML = a.map(wrap).join(""); $("colB").innerHTML = b.map(wrap).join("");
+  writeInputs();
+  renderSavedSum();
+}
+function writeInputs() {
+  const B = T().B, q = f => document.querySelector(`#cols [data-f="${f}"]`);
+  const set = (f, v) => { const e = q(f); if (!e) return; if (e.type === "checkbox" || e.type === "radio") e.checked = !!v; else if (document.activeElement !== e) e.value = v ?? ""; };
+  for (const f of ["paste", "nights", "foc", "deposit", "roomNote", "buses", "tax", "invAddr", "students", "fitBuses"]) set(f, B[f]);
+  for (const f of ["focManual", "stamp", "driverGuest", "generalInvoice", "earlyBf", "askTax", "payCompany", "invMail"]) set(f, B[f]);
+  set("invTax", !B.generalInvoice); set("payCash", !B.payCompany); set("invHand", !B.invMail);
+  if (q("foc")) q("foc").disabled = !B.focManual;
+  if (q("tax")) q("tax").disabled = B.askTax;
+  if (q("invAddr")) q("invAddr").disabled = !B.invMail;
+  document.querySelectorAll("#cols [data-staff]").forEach(e => { if (document.activeElement !== e) e.value = B.staff[+e.dataset.staff] || 0; });
+  $("bSlip")?.classList.toggle("on", B.depositSlip);
+  $("bQuote")?.classList.toggle("on", B.quoteBadge);
+  renderPriceHotels(); renderNightRows();
+}
+function readInput(e) {
+  const B = T().B, f = e.dataset.f;
+  if (e.dataset.staff != null) { B.staff[+e.dataset.staff] = Math.max(0, +e.value || 0); return; }
+  if (!f) return;
+  const numF = { nights: [1, 30, 1], foc: [0, 50, 0], deposit: [0, 9999999, 0], buses: [0, 20, 1], students: [0, 9999, 1], fitBuses: [0, 20, 1] };
+  if (numF[f]) { let v = +e.value || 0; v = Math.min(numF[f][1], Math.max(numF[f][0], v)); if (numF[f][2]) v = Math.round(v); B[f] = v; return; }
+  if (f === "invTax") B.generalInvoice = !e.checked;
+  else if (f === "payCash") B.payCompany = !e.checked;
+  else if (f === "invHand") B.invMail = !e.checked;
+  else if (e.type === "checkbox" || e.type === "radio") B[f] = e.checked;
+  else B[f] = e.value;
+}
+
+function renderHotelBtns() {
+  const box = $("hotelBtns"), cur = curHotel(), B = T().B;
+  box.innerHTML = "";
+  for (const h of sortedHotels()) {
+    const b = document.createElement("button");
+    b.className = "btn" + (h === cur ? " on" : ""); b.textContent = h.Name || "（未命名）";
+    b.onclick = () => { const old = curHotel(); B.hotelId = h.id; if (!B.priceHotelId || B.priceHotelId === old?.id) B.priceHotelId = h.id; changed(); renderHotelBtns(); renderPriceHotels(); };
+    box.appendChild(b);
+  }
+}
+function renderPriceHotels() {
+  const sel = $("priceHotel"); if (!sel) return;
+  const cur = curHotel(), B = T().B;
+  sel.innerHTML = "";
+  for (const h of sortedHotels()) { const o = document.createElement("option"); o.value = h.id; o.textContent = h.Name; sel.appendChild(o); }
+  sel.value = hotelById(B.priceHotelId) ? B.priceHotelId : cur?.id || "";
+}
+function renderNightRows() {
+  const box = $("nightRows"); if (!box) return;
+  const { B, rec } = T(); box.innerHTML = "";
+  for (let i = 0; i < B.nights; i++) {
+    const date = rec ? addDays(rec.CheckIn, i) : null;
+    const row = document.createElement("div"); row.className = "row";
+    const lb = document.createElement("span"); lb.textContent = date ? `${md(date)}（週${WK[date.getDay()]}）` : `第 ${i + 1} 晚`;
+    const sel = document.createElement("select");
+    for (const t of TIERS) { const o = document.createElement("option"); o.value = o.textContent = t; sel.appendChild(o); }
+    sel.value = B.tiers[i] || (rec ? autoTier(rec, date) : TIERS[0]);
+    sel.onchange = () => { B.tiers[i] = sel.value; changed(); };
+    row.append(lb, sel); box.appendChild(row);
+  }
+}
+
+// ---------- 貼上 ----------
+function onPaste(text) {
+  const tab = T(), B = tab.B;
+  B.paste = text;
+  if (!text.trim()) { tab.rec = null; changed(); return; }
+  const p = parseGroup(text);
+  if (p.error) { tab.rec = null; changed(); $("result").textContent = "⚠ " + p.error; $("warnBtn").classList.add("on"); return; }
+  const r = tab.rec = p.rec;
+  Object.assign(B, {
+    tiers: {}, remarks: {}, groupNote: null, confirm: null, manualLines: null, nights: Math.min(30, Math.max(1, r.Nights)), foc: 0, focManual: false,
+    deposit: r.Deposit, driverGuest: false, generalInvoice: false, priceHotelId: curHotel()?.id || "", checks: {}, texts: {}, handler: "", earlyBf: false,
+    buses: K === "student" ? (r.TotalRooms >= 5 ? 1 : 0) : K === "fit" ? 0 : guestRooms(r) >= (+S.app.settings.ParkingMinRooms || 5) ? 1 : 0
+  });
+  if (K === "fit") {
+    // 散客訂金：「匯2000」→ 已匯款；「刷2000」→ 已刷卡
+    const card = /刷|卡/.test(r.DepositText || "");
+    Object.assign(B, { remitPaid: !card && r.Deposit > 0, remitAmount: !card ? r.Deposit : 0, cardPaid: card && r.Deposit > 0, cardAmount: card ? r.Deposit : 0 });
+  }
+  writeInputs(); changed();
+}
+
+// ---------- 算帳單 ----------
+function studentInfo(B) { const s = B.staff; return { students: B.students, tD: s[0], tT: s[1], tfD: s[2], tfT: s[3], lD: s[4], lT: s[5], lfD: s[6], lfT: s[7] }; }
+function domesticInfo(B) { return { PayMethod: B.payCompany ? "公司結清" : "領隊現金結清", AskTaxId: B.askTax, TaxId: B.tax.trim(), InvoiceTo: B.invMail ? "寄回公司" : "直接給領隊", InvoiceAddress: B.invAddr.trim() }; }
+function applyModes(d, B, rec) {
+  d.DepositSlip = (isDom() || K === "fit") && B.depositSlip;
+  d.IsStudent = K === "student";
+  d.DepositDeadline = rec?.DepositDeadline || "";
+  d.QuoteBadge = K === "fit" && B.quoteBadge && !B.depositSlip;
+  d.FitBuses = K === "fit" ? B.fitBuses : 0;
+  if (K === "fit") {
+    d.Checks = { ...B.checks }; d.Texts = { ...B.texts }; d.HandlerText = B.handler; d.EarlyBreakfast = B.earlyBf;
+    d.RemitPaid = B.remitPaid; d.RemitAmount = B.remitPaid ? B.remitAmount : 0; d.CardPaid = B.cardPaid; d.CardAmount = B.cardPaid ? B.cardAmount : 0;
+    d.Deposit = d.RemitAmount + d.CardAmount;
+  }
+}
+function rebuild() {
+  const tab = T(), B = tab.B, rec = tab.rec, hotel = curHotel();
+  P.hotel = hotel;
+  const confirm = B.confirm ?? (me() || S.app.settings.ConfirmName || "");
+  if (!rec || !hotel) {
+    const d = sampleInvoice();
+    d.ConfirmName = confirm; d.ShowInvoiceStamp = B.stamp; d.GeneralInvoice = B.generalInvoice;
+    d.RoomTypeNote = K === "group" ? DEFAULT_ROOM_NOTE + (B.roomNote.trim() ? "\n" + B.roomNote.trim() : "") : B.roomNote.trim();
+    d.ParkingFree = B.buses > 0; d.ParkingText = B.buses > 0 ? `提供${B.buses}台 遊覽車免費停車位` : "本團無提供遊覽車停車位";
+    d.GroupNote = B.groupNote ?? ""; d.Deposit = B.deposit; d.Checks = {}; d.Texts = {};
+    if (isDom()) d.Domestic = domesticInfo(B);
+    if (K === "fit") { d.IsQuote = true; d.FocLines = []; d.ParkingText = ""; }
+    if (K === "student") d.FocLines = [];
+    applyModes(d, B, null);
+    P.data = d; P.agency = SAMPLE_AGENCY; tab.res = null;
+    if ($("result")) { $("result").textContent = ""; $("warnBtn").classList.remove("on"); $("pasteHint").textContent = "還沒貼資料：左邊先顯示範例"; }
+    renderLineSum(null);
+    drawPaper(); return;
+  }
+  const o = {
+    kind: K, nights: B.nights, foc: B.foc, focAuto: !B.focManual, priceHotel: hotelById(B.priceHotelId) || hotel, deposit: B.deposit,
+    roomNote: B.roomNote, buses: K === "fit" ? 0 : B.buses, stamp: B.stamp, nightTiers: Array.from({ length: B.nights }, (_, i) => B.tiers[i] || ""),
+    driverGuest: B.driverGuest, confirmName: confirm, generalInvoice: B.generalInvoice,
+    studentInfo: studentInfo(B), domesticInfo: domesticInfo(B),
+    fitInfo: { customer: rec.AgencyCell, phone: rec.Guide, counts: [rec.D, rec.T, rec.T3, rec.T4] }
+  };
+  const res = tab.res = buildBill(rec, hotel, o);
+  const inv = res.inv;
+  tab.autoLines = inv.Rooms.map(r => ({ ...r }));
+  tab.dayLabels = Array.from({ length: B.nights }, (_, i) => { const dt = addDays(rec.CheckIn, i); return `${md(dt)}（${WK[dt.getDay()]}）`; });
+  if (K !== "group" && B.manualLines) {
+    // 天數加多了：新的那幾晚先照最後一晚的明細帶入
+    const maxDay = B.manualLines.length ? Math.max(...B.manualLines.map(l => l.Day)) : -1;
+    if (maxDay >= 0 && maxDay < B.nights - 1) {
+      const last = B.manualLines.filter(l => l.Day === maxDay);
+      for (let dd = maxDay + 1; dd < B.nights; dd++) for (const l of last) B.manualLines.push({ ...l, Day: dd });
+      B.manualLines.sort((a, b) => a.Day - b.Day);
+    }
+    inv.Rooms = B.manualLines.filter(l => l.Day < B.nights && (l.Count || l.RoomType)).map(l => ({
+      Day: l.Day, RoomType: l.RoomType, Count: +l.Count || 0, UnitPrice: +l.UnitPrice || 0, Remark: l.Remark || "", Nights: 1,
+      DateText: md(addDays(rec.CheckIn, l.Day)), Group: B.tiers[l.Day] || autoTier(rec, addDays(rec.CheckIn, l.Day))
+    }));
+  }
+  renderLineSum(inv);
+  mergeSameDays(inv);
+  if (!B.focManual && B.foc !== res.focUsed) { B.foc = res.focUsed; const e = document.querySelector('#cols [data-f="foc"]'); if (e) e.value = B.foc; }
+  for (const r of inv.Rooms) { const key = `${r.Day}|${r.RoomType}|${r.UnitPrice}`; if (B.remarks[key] != null) r.Remark = B.remarks[key]; }
+  if (B.groupNote != null) inv.GroupNote = B.groupNote;
+  applyModes(inv, B, rec);
+  P.data = inv; P.agency = res.agency;
+  $("result").textContent = summaryText(res, inv);
+  $("warnBtn").classList.toggle("on", res.warnings.length > 0);
+  $("pasteHint").textContent = `已讀取：${ymd(rec.CheckIn)}　${res.agency.Name}`;
+  drawPaper();
+}
+function renderLineSum(inv) {
+  const e = $("lineSum"); if (!e) return;
+  if (!inv) { e.textContent = "貼上團檔資料後可以編輯"; return; }
+  e.textContent = `共 ${inv.Rooms.length} 列　合計 $${num(inv.Rooms.reduce((s, r) => s + sub(r), 0))}` + (T().B.manualLines ? "（已自行修改）" : "");
+}
+
+// ---------- 畫在畫面上 ----------
+function drawPaper() {
+  const cv = $("paper"), dpr = window.devicePixelRatio || 1;
+  const w = Math.round(A4W * zoom), h = Math.round(A4H * zoom);
+  cv.style.width = w + "px"; cv.style.height = h + "px";
+  $("paperWrap").style.width = w + "px";
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, A4W, A4H);
+  render(ctx, false);
+  $("zVal").textContent = Math.round(zoom * 100) + "%";
+}
+let redrawQueued = false;
+function redraw() { if (redrawQueued) return; redrawQueued = true; requestAnimationFrame(() => { redrawQueued = false; drawPaper(); if ($("mPreview").classList.contains("on")) drawPreview(); }); }
+
+// ---------- 在帳單上點：打勾、改字 ----------
+const hitAt = e => {
+  const rc = $("paper").getBoundingClientRect();
+  const lx = ((e.clientX - rc.left) / zoom - P.ox) / P.scale, ly = ((e.clientY - rc.top) / zoom - P.oy) / P.scale;
+  return [...P.hits].reverse().find(h => lx >= h.x && lx <= h.x + h.w && ly >= h.y && ly <= h.y + h.h);
+};
+$("paper").addEventListener("click", e => {
+  const hit = hitAt(e); if (!hit || !P.data) return;
+  const B = T().B;
+  if (hit.kind === "check") {
+    if (hit.key === "remit") B.remitPaid = !B.remitPaid;
+    else if (hit.key === "card") B.cardPaid = !B.cardPaid;
+    else B.checks[hit.key] = !B.checks[hit.key];
+    changed(); return;
+  }
+  if (hit.kind === "notes") { editTextSetting(hit.student ? "StudentDepositNotes" : "DomesticDepositNotes", hit.student ? "學生團訂金單說明" : "國旅訂金單說明"); return; }
+  if (hit.kind === "policy") { editTextSetting("FitPolicy", "散客：飯店相關訂房/取消政策"); return; }
+  let value = "", multi = false, top = hit.y, height = hit.h;
+  if (hit.kind === "remark") value = P.data.Rooms[hit.index]?.Remark || "";
+  else if (hit.kind === "groupNote") { value = P.data.GroupNote || ""; multi = true; }
+  else if (hit.kind === "confirm") { value = P.data.ConfirmName || ""; top = hit.y + 26; height = 32; }
+  else if (hit.kind === "amount") value = (hit.key === "remit" ? B.remitAmount : B.cardAmount) || "";
+  else if (hit.kind === "text") value = hit.key === "handler" ? B.handler : B.texts[hit.key] || "";
+  const ed = document.createElement(multi ? "textarea" : "input");
+  ed.className = "editor"; ed.value = value;
+  if (hit.kind === "amount") { ed.type = "number"; ed.min = 0; }
+  const k = zoom * P.scale;
+  Object.assign(ed.style, { left: (P.ox * zoom + hit.x * k) + "px", top: (P.oy * zoom + top * k) + "px", width: Math.max(hit.kind === "amount" ? 110 : 140, hit.w * k) + "px", height: Math.max(multi ? 60 : 32, height * k) + "px" });
+  $("paperWrap").appendChild(ed); ed.focus(); ed.select?.();
+  let done = false;
+  const finish = ok => {
+    if (done) return; done = true; ed.remove();
+    if (!ok) return;
+    const v = ed.value;
+    if (hit.kind === "remark") { const r = P.data.Rooms[hit.index]; if (r) B.remarks[`${r.Day}|${r.RoomType}|${r.UnitPrice}`] = v; }
+    else if (hit.kind === "groupNote") B.groupNote = v;
+    else if (hit.kind === "confirm") B.confirm = v.trim() === "" ? null : v.trim();
+    else if (hit.kind === "amount") {
+      const amt = Math.min(999999, Math.max(0, +v || 0));
+      if (hit.key === "remit") { B.remitAmount = amt; if (amt > 0) B.remitPaid = true; } else { B.cardAmount = amt; if (amt > 0) B.cardPaid = true; }
+      if (amt > 0) B.handler = `${me()}　${md(today())}`;      // 填了金額：處理人＝今天的人、日期＝今天
+    }
+    else if (hit.kind === "text") { if (hit.key === "handler") B.handler = v; else B.texts[hit.key] = v; }
+    changed();
+  };
+  ed.addEventListener("keydown", ev => { if (ev.key === "Escape") finish(false); else if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); finish(true); } });
+  ed.addEventListener("blur", () => finish(true));      // 點其他地方就完成輸入
+});
+$("paper").addEventListener("mousemove", e => {
+  const h = hitAt(e);
+  $("paper").style.cursor = !h ? "default" : ["check", "notes", "policy"].includes(h.kind) ? "pointer" : "text";
+});
+
+// ---------- 復原（Ctrl+Z）＋ 這台電腦的草稿 ----------
+let undoing = false;
+function changed() {
+  rebuild();
+  lsSet("hb.draft." + K, T().B);
+  if (undoing) return;
+  const tab = T();
+  clearTimeout(tab.undoTimer);
+  tab.undoTimer = setTimeout(() => snap(tab), 700);
+}
+function snap(tab) { tab.undoTimer = null; const js = JSON.stringify(tab.B); if (tab.undo[tab.undo.length - 1] !== js) { tab.undo.push(js); if (tab.undo.length > 31) tab.undo.shift(); } }
+function restoreState(st) {
+  const tab = T();
+  tab.B = Object.assign(blankState(K), st);
+  tab.rec = tab.B.paste.trim() ? parseGroup(tab.B.paste).rec || null : null;
+  writeInputs(); renderHotelBtns(); changed();
+}
+function doUndo() {
+  const tab = T();
+  if (tab.undoTimer) { clearTimeout(tab.undoTimer); snap(tab); }
+  if (tab.undo.length < 2) { toast("沒有可以復原的步驟"); return; }
+  tab.undo.pop();
+  undoing = true; restoreState(JSON.parse(tab.undo[tab.undo.length - 1])); undoing = false;
+}
+$("undoBtn").onclick = doUndo;
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.target.closest("input,textarea,select") && !$("v-data").classList.contains("on") && !document.querySelector(".modal.on")) { e.preventDefault(); doUndo(); }
+});
+
+// ---------- 方框裡的輸入與按鈕 ----------
+$("cols").addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.f === "paste") { onPaste(t.value); return; }
+  if (t.type === "checkbox" || t.type === "radio" || t.tagName === "SELECT") return;
+  readInput(t);
+  if (t.dataset.f === "nights") renderNightRows();
+  changed();
+});
+$("cols").addEventListener("change", e => {
+  const t = e.target;
+  if (!(t.type === "checkbox" || t.type === "radio" || t.tagName === "SELECT")) return;
+  if (!t.dataset.f) return;
+  readInput(t);
+  const B = T().B;
+  if (t.dataset.f === "driverGuest" && B.driverGuest && B.buses === 0) B.buses = 1;   // 併客房是為了湊免停：車位至少 1 台
+  writeInputs(); changed();
+});
+$("cols").addEventListener("click", e => {
+  const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+  const tab = T(), B = tab.B;
+  if (a === "clear") { tab.rec = null; Object.assign(B, { paste: "", tiers: {}, remarks: {}, groupNote: null, manualLines: null }); writeInputs(); changed(); }
+  else if (a === "slip") { B.depositSlip = !B.depositSlip; if (B.depositSlip) B.quoteBadge = false; writeInputs(); changed(); }
+  else if (a === "quote") { B.quoteBadge = !B.quoteBadge; if (B.quoteBadge) B.depositSlip = false; writeInputs(); changed(); }
+  else if (a === "subject") showSubject();
+  else if (a === "lines") openLines();
+  else if (a === "save") saveCurrent();
+  else if (a === "savedList") openSaved();
+  else if (a === "resetLayout") { if (S.app.layout) delete S.app.layout[K]; saveApp(); renderCards(); rebuild(); }
+});
+
+// ---------- 拖曳方框換位置（按住標題左邊的 ⠿；大家共用同一個排法） ----------
+let dragCard = null;
+$("cols").addEventListener("mousedown", e => { const g2 = e.target.closest(".grip"); if (g2) g2.closest(".card").draggable = true; });
+$("cols").addEventListener("dragstart", e => {
+  const c = e.target.closest?.(".card"); if (!c || !c.draggable) return;
+  dragCard = c; c.classList.add("dragging"); e.dataTransfer.effectAllowed = "move";
+  try { e.dataTransfer.setData("text/plain", c.dataset.card); } catch { }
+});
+$("cols").addEventListener("dragover", e => {
+  if (!dragCard) return;
+  const col = e.target.closest("#colA,#colB"); if (!col) return;
+  e.preventDefault();
+  document.querySelectorAll(".cols>div").forEach(d => d.classList.toggle("dropzone", d === col));
+  const after = [...col.querySelectorAll(":scope>.card:not(.dragging)")].find(c => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+  if (after) col.insertBefore(dragCard, after); else col.appendChild(dragCard);
+});
+$("cols").addEventListener("dragend", () => {
+  if (!dragCard) return;
+  dragCard.classList.remove("dragging"); dragCard.draggable = false; dragCard = null;
+  document.querySelectorAll(".cols>div").forEach(d => d.classList.remove("dropzone"));
+  const ids = col => [...$(col).querySelectorAll(":scope>.card")].map(c => c.dataset.card);
+  S.app.layout = S.app.layout || {};
+  S.app.layout[K] = [ids("colA"), ids("colB")];
+  saveApp();
+});
+$("cols").addEventListener("click", e => { if (e.target.id === "warnBtn") showMsg("提醒", $("result").textContent); });
+$("zIn").onclick = () => { zoom = Math.min(2.5, Math.round((zoom + .1) * 10) / 10); lsSet("hb.zoom", zoom); drawPaper(); };
+$("zOut").onclick = () => { zoom = Math.max(.4, Math.round((zoom - .1) * 10) / 10); lsSet("hb.zoom", zoom); drawPaper(); };
+
+// ---------- 散客「主旨」 ----------
+function showSubject() {
+  const { B, rec } = T(), h = curHotel();
+  const ci = rec?.CheckIn || today(), co = addDays(ci, B.nights);
+  const text = `${h?.Name || ""}${ci.getFullYear() - 1911}年${ci.getMonth() + 1}月${ci.getDate()}日至${co.getMonth() + 1}月${co.getDate()}日的訂房確認單，已附加檔案，謝謝您`;
+  $("subjText").value = text; $("subjCopy").textContent = "複製"; openModal("mSubject");
+  setTimeout(() => $("subjText").select(), 50);
+}
+$("subjCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("subjText").value); $("subjCopy").textContent = "已複製"; }
+  catch { $("subjText").select(); toast("請按 Ctrl+C 複製"); }
+};
+
+// ---------- 說明文字（訂金單、散客政策）：點帳單上的說明直接改 ----------
+let textKey = "";
+function editTextSetting(key, title) {
+  textKey = key; $("txtTitle").textContent = title; $("txtArea").value = S.app.settings[key] || ""; openModal("mText");
+}
+$("txtOk").onclick = () => { S.app.settings[textKey] = $("txtArea").value.replace(/\r/g, "").trim(); closeModal("mText"); saveApp(); };
+
+// ======================================================================
+// 編輯每晚價別（國旅、學生團、散客）
+// ======================================================================
+let editLines = [];
+function openLines() {
+  const tab = T();
+  if (!tab.rec) { toast("請先貼上團檔資料"); return; }
+  editLines = clone(tab.B.manualLines || tab.autoLines || []);
+  drawLines(); openModal("mLines");
+}
+function typeOptions() { return K === "fit" ? FIT_TYPES : K === "group" ? [] : DOM_ROOMS.concat(K === "student" ? ["學生（人數）", "老師 D", "老師 T", "司領 D", "司領 T"] : []); }
+function lookupPrice(day, type) {
+  const h = hotelById(T().B.priceHotelId) || curHotel(); if (!h || !type) return 0;
+  const tab = T(), tier = tab.B.tiers[day] || (tab.rec ? autoTier(tab.rec, addDays(tab.rec.CheckIn, day)) : "平日價");
+  if (K === "fit") { const k = FIT_TYPES.indexOf(type); return k >= 0 ? +fitPrice(h, tier)[FIT_KEYS[k]] || 0 : 0; }
+  return domPrice(tierPrice(h, tier), type);
+}
+function drawLines() {
+  const labels = T().dayLabels, tb = $("linesBody");
+  $("typeList").innerHTML = typeOptions().map(t => `<option value="${esc(t)}">`).join("");
+  tb.innerHTML = editLines.map((l, i) => `<tr data-i="${i}">
+    <td><select data-c="Day">${labels.map((lb, d) => `<option value="${d}"${d === l.Day ? " selected" : ""}>${esc(lb)}</option>`).join("")}</select></td>
+    <td><input data-c="RoomType" list="typeList" value="${esc(l.RoomType)}"></td>
+    <td><input data-c="Count" type="number" min="0" step="0.5" value="${esc(l.Count)}" style="text-align:right"></td>
+    <td><input data-c="UnitPrice" type="number" min="0" value="${esc(l.UnitPrice)}" style="text-align:right"></td>
+    <td><input data-c="Remark" value="${esc(l.Remark)}"></td>
+    <td class="ops"><button class="btn sm" data-m="up" title="上移">▲</button><button class="btn sm" data-m="down" title="下移">▼</button><button class="btn sm" data-m="del" title="刪除">✕</button></td></tr>`).join("");
+  const sum = editLines.reduce((s, l) => s + (+l.Count || 0) * (+l.UnitPrice || 0), 0);
+  $("linesSum").textContent = `共 ${editLines.length} 列　合計 $${num(sum)}`;
+}
+$("linesBody").addEventListener("change", e => {
+  const tr = e.target.closest("tr"), c = e.target.dataset.c; if (!tr || !c) return;
+  const l = editLines[+tr.dataset.i];
+  l[c] = c === "Day" ? +e.target.value : (c === "Count" || c === "UnitPrice") ? (+e.target.value || 0) : e.target.value;
+  if (c === "RoomType" && !(+l.UnitPrice)) { const p = lookupPrice(l.Day, l.RoomType.trim()); if (p) l.UnitPrice = p; }   // 打房型自動帶房價
+  drawLines();
+});
+$("linesBody").addEventListener("click", e => {
+  const m = e.target.dataset.m; if (!m) return;
+  const i = +e.target.closest("tr").dataset.i;
+  if (m === "del") editLines.splice(i, 1);
+  else { const j = m === "up" ? i - 1 : i + 1; if (j < 0 || j >= editLines.length) return; [editLines[i], editLines[j]] = [editLines[j], editLines[i]]; }
+  drawLines();
+});
+$("linesAdd").onclick = () => { const last = editLines[editLines.length - 1]; editLines.push({ Day: last ? last.Day : 0, RoomType: "", Count: 1, UnitPrice: 0, Remark: "", Nights: 1 }); drawLines(); };
+$("linesAuto").onclick = () => { editLines = clone(T().autoLines || []); drawLines(); };
+$("linesOk").onclick = () => {
+  document.activeElement?.blur?.();
+  const auto = JSON.stringify((T().autoLines || []).map(l => [l.Day, l.RoomType, +l.Count, +l.UnitPrice, l.Remark || ""]));
+  const mine = JSON.stringify(editLines.map(l => [l.Day, l.RoomType, +l.Count, +l.UnitPrice, l.Remark || ""]));
+  T().B.manualLines = mine === auto ? null : clone(editLines);
+  closeModal("mLines"); changed();
+};
+
+// ======================================================================
+// 已存帳單（國旅、學生團、散客）：共用資料 saved_<種類>/<編號>
+// ======================================================================
+const savedCache = {}; const savedSubs = {};
+function watchSaved(kind) {
+  if (savedSubs[kind]) return;
+  if (!S.db) { savedSubs[kind] = true; idbGet("saved." + kind, []).then(L => { savedCache[kind] = L; if (K === kind) renderSavedSum(); }); return; }
+  savedSubs[kind] = S.db.collection("saved_" + kind).onSnapshot(qs => {
+    savedCache[kind] = qs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at || 0) - (a.at || 0));
+    if (K === kind) renderSavedSum();
+    if (K === kind && $("mSaved").classList.contains("on")) drawSavedList();
+  }, () => { });
+}
+function renderSavedSum() {
+  const e = $("savedSum"); if (!e) return;
+  watchSaved(K);
+  const L = savedCache[K];
+  e.textContent = !L ? "讀取中…" : L.length ? `共 ${L.length} 張已存帳單（大家共用）` : "還沒有已存帳單";
+}
+async function saveCurrent() {
+  const tab = T();
+  if (!tab.rec || !P.data) { toast("請先貼上團檔資料，做好帳單後再儲存"); return; }
+  const r = tab.rec, d = P.data;
+  const key = `${ymd(r.CheckIn).replace(/\//g, "")}|${r.GroupNo || r.AgencyCell}`;
+  const id = key.replace(/[^\w\-.~:@+]/g, c => "_" + c.charCodeAt(0).toString(16)).slice(0, 180);
+  const doc = { key, title: `${md(d.Date)} ${P.agency?.Name || r.AgencyCell}（${d.Nights}晚 $${num(totals(d).total)}）`, at: Date.now(), by: me(), state: clone(tab.B) };
+  try {
+    if (S.db) await S.db.collection("saved_" + K).doc(id).set(doc);      // 同一張（入住日＋團號 / 姓名）再存會覆蓋
+    else { const L = (savedCache[K] || []).filter(x => x.id !== id); L.unshift({ id, ...doc }); savedCache[K] = L; await idbSet("saved." + K, L); renderSavedSum(); }
+    toast("已儲存：" + doc.title);
+  } catch (e) { showMsg("儲存失敗", String(e?.message || e?.code || e)); }
+}
+function openSaved() { $("savedSearch").value = ""; drawSavedList(); openModal("mSaved"); setTimeout(() => $("savedSearch").focus(), 50); }
+function drawSavedList() {
+  const k = $("savedSearch").value.trim(), L = (savedCache[K] || []).filter(x => !k || (x.title || "").includes(k));
+  const box = $("savedList"); box.innerHTML = "";
+  if (!L.length) { box.innerHTML = `<p class="muted">${k ? "找不到符合的帳單" : "還沒有已存帳單"}</p>`; return; }
+  for (const x of L) {
+    const row = document.createElement("div"); row.className = "srow";
+    const open = document.createElement("button"); open.className = "sopen";
+    const when = new Date(x.at || 0);
+    open.innerHTML = `<b></b><span class="muted small"></span>`;
+    open.children[0].textContent = x.title || "";
+    open.children[1].textContent = `${md(when)} ${when.toTimeString().slice(0, 5)}${x.by ? "　" + x.by : ""}`;
+    open.onclick = () => { closeModal("mSaved"); restoreState(x.state || {}); toast("已開啟：" + x.title); };
+    const del = document.createElement("button"); del.className = "btn sm"; del.textContent = "✕ 刪除"; del.style.color = "var(--danger)";
+    del.onclick = async () => {
+      if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "確定刪除？"; return; }
+      if (S.db) await S.db.collection("saved_" + K).doc(x.id).delete().catch(() => toast("刪除失敗"));
+      else { savedCache[K] = savedCache[K].filter(y => y.id !== x.id); await idbSet("saved." + K, savedCache[K]); drawSavedList(); renderSavedSum(); }
+    };
+    row.append(open, del); box.appendChild(row);
+  }
+}
+$("savedSearch").addEventListener("input", drawSavedList);
+
+// ======================================================================
+// 預覽列印 / PDF
+// ======================================================================
+let pvZoom = 1;
+function drawPreview() {
+  const cv = $("pvCanvas"), dpr = window.devicePixelRatio || 1;
+  const w = Math.round(A4W * pvZoom), h = Math.round(A4H * pvZoom);
+  cv.style.width = w + "px"; cv.style.height = h + "px";
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr * pvZoom, 0, 0, dpr * pvZoom, 0, 0);
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, A4W, A4H);
+  render(ctx, true);
+  const st = S.app.settings, mm = A4W / 210;
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(94,138,141,.5)"; ctx.lineWidth = 1 / pvZoom;
+  ctx.strokeRect(st.MarginLeft * mm, st.MarginTop * mm, A4W - (+st.MarginLeft + +st.MarginRight) * mm, A4H - (+st.MarginTop + +st.MarginBottom) * mm);
+  ctx.setLineDash([]);
+  $("pvZoom").textContent = Math.round(pvZoom * 100) + "%";
+}
+function pvApply(z) { const b = $("pvBox"); b.scrollTop = 0; b.scrollLeft = 0; pvZoom = Math.min(3, Math.max(.3, z)); drawPreview(); }
+const pvFitPage = () => { const b = $("pvBox"); return Math.min((b.clientWidth - 32) / A4W, (b.clientHeight - 32) / A4H); };
+$("previewBtn").onclick = () => { openModal("mPreview"); requestAnimationFrame(() => pvApply(pvFitPage())); };
+$("pvFit").onclick = () => pvApply(pvFitPage());
+$("pvWidth").onclick = () => pvApply(($("pvBox").clientWidth - 48) / A4W);
+$("pvIn").onclick = () => pvApply(pvZoom * 1.2);
+$("pvOut").onclick = () => pvApply(pvZoom / 1.2);
+$("pvSetup").onclick = () => {
+  const st = S.app.settings;
+  $("mgT").value = st.MarginTop / 10; $("mgB").value = st.MarginBottom / 10; $("mgL").value = st.MarginLeft / 10; $("mgR").value = st.MarginRight / 10;
+  openModal("mSetup");
+};
+$("setupOk").onclick = () => {
+  const cm = id => Math.min(5, Math.max(0, +$(id).value || 0)) * 10;
+  Object.assign(S.app.settings, { MarginTop: cm("mgT"), MarginBottom: cm("mgB"), MarginLeft: cm("mgL"), MarginRight: cm("mgR") });
+  closeModal("mSetup"); saveApp(); drawPreview();
+};
+async function makePdf(btn) {
+  const label = btn.textContent; btn.disabled = true; btn.textContent = "產生中…";
+  try {
+    if (!window.jspdf) throw new Error("PDF 元件沒有載入，請確認網路後重新整理頁面");
+    const sc = 3, cv = document.createElement("canvas");
+    cv.width = A4W * sc; cv.height = A4H * sc;
+    const ctx = cv.getContext("2d"); ctx.setTransform(sc, 0, 0, sc, 0, 0);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, A4W, A4H);
+    render(ctx, true);
+    const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    pdf.addImage(cv.toDataURL("image/jpeg", .93), "JPEG", 0, 0, 210, 297);
+    pdf.autoPrint();                 // 打開 PDF 時自動叫出列印畫面（選這台電腦的印表機）
+    const d = P.data || {}, name = `${d.Date ? ymd(d.Date).replace(/\//g, "") : "帳單"}_${(P.agency?.Name || KINDS[K].name).slice(0, 12)}_${d.GroupNo || ""}.pdf`.replace(/[\\/:*?"<>|]/g, "");
+    const blob = pdf.output("blob");
+    const dl = window.claude?.use ? await window.claude.use("downloads") : null;
+    if (dl) { await dl.save({ filename: name, data: blob }); toast("已下載。打開這個 PDF 會自動跳出列印畫面，選印表機後按列印", 5000); }
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast("已下載。打開這個 PDF 會自動跳出列印畫面", 5000); }
+  } catch (e) { if (e?.code !== "cancelled") showMsg("無法列印", String(e?.message || e)); }
+  btn.disabled = false; btn.textContent = label;
+}
+async function directPrint() {
+  // 畫一張高解析的 A4，放進列印專用區，再叫出這台電腦的列印畫面（選印表機）
+  const sc = 3, cv = document.createElement("canvas");
+  cv.width = A4W * sc; cv.height = A4H * sc;
+  const ctx = cv.getContext("2d"); ctx.setTransform(sc, 0, 0, sc, 0, 0);
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, A4W, A4H);
+  render(ctx, true);
+  const img = $("printImg");
+  await new Promise(res => { img.onload = res; img.onerror = res; img.src = cv.toDataURL("image/png"); });
+  window.print();
+}
+const doPrint = btn => STANDALONE ? directPrint() : makePdf(btn);
+$("pdfBtn").onclick = () => doPrint($("pdfBtn"));
+$("printBtn").onclick = () => doPrint($("printBtn"));
+if (STANDALONE) { $("pdfBtn").textContent = "列印"; $("printBtn").title = "叫出這台電腦的列印畫面"; $("pvHint").textContent = "列印時紙張選 A4、邊界選「無」、縮放 100%。"; }
+
+// ======================================================================
+// 分頁、今日使用者
+// ======================================================================
+function switchTab(k) {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.dataset.tab === k));
+  const bill = k !== "data";
+  $("v-bill").classList.toggle("on", bill); $("v-data").classList.toggle("on", !bill);
+  for (const id of ["undoBtn", "previewBtn", "printBtn"]) $(id).style.display = bill ? "" : "none";
+  document.querySelector(".zoom").style.display = bill ? "" : "none";
+  if (!bill) { renderData(); return; }
+  K = k; lsSet("hb.tab", k);
+  renderCards(); renderHotelBtns(); rebuild();
+  if (!T().undo.length) snap(T());
+}
+document.querySelectorAll(".tab[data-tab]").forEach(t => t.onclick = () => switchTab(t.dataset.tab));
+function renderWho() { $("whoName").textContent = me() || "選擇使用者"; }
+function openUserPicker() {
+  const box = $("peopleBtns"); box.innerHTML = "";
+  for (const u of S.app.settings.Users || []) {
+    const b = document.createElement("button"); b.className = "btn" + (u === me() ? " on" : ""); b.textContent = u;
+    b.onclick = () => { lsSet("hb.user", u); renderWho(); closeModal("mUser"); T().B.confirm = null; changed(); renderUsers(); };
+    box.appendChild(b);
+  }
+  openModal("mUser");
+}
+$("whoBtn").onclick = openUserPicker;
+
+// ======================================================================
+// 資料存放
+// ======================================================================
+let editHotelId = "";
+const HOTEL_FIELDS = [["Name", "飯店名稱"], ["EnglishName", "英文名稱"], ["Tel", "電話"], ["Fax", "傳真"], ["Address", "地址"],
+["BankAccountName", "匯款抬頭"], ["BankName", "匯款行別"], ["BankAccountNo", "匯款帳號"], ["BankNote", "匯款備註"],
+["CardPayUrl", "刷卡網址"], ["BreakfastText", "早餐時間"], ["ParkingNote", "停車說明"], ["EarlyBreakfastText", "早餐提早說明"]];
+
+function renderUsers() {
+  const box = $("userChips"); box.innerHTML = "";
+  for (const u of S.app.settings.Users || []) {
+    const c = document.createElement("span"); c.className = "chip";
+    const nm = document.createElement("button"); nm.textContent = (u === me() ? "✓ " : "") + u; nm.style.cssText = "font-weight:700;color:var(--accent);font-size:16px";
+    nm.title = "這台電腦今天是我"; nm.onclick = () => { lsSet("hb.user", u); renderWho(); renderUsers(); for (const k in TABS) TABS[k].B.confirm = null; };
+    const x = document.createElement("button"); x.textContent = "×"; x.title = "從名單刪除";
+    x.onclick = () => { S.app.settings.Users = S.app.settings.Users.filter(v => v !== u); saveApp(); renderUsers(); };
+    c.append(nm, x); box.appendChild(c);
+  }
+}
+$("addUser").onclick = () => {
+  const v = $("newUser").value.trim(); if (!v) return;
+  const L = S.app.settings.Users || (S.app.settings.Users = []);
+  if (!L.includes(v)) L.push(v);
+  $("newUser").value = ""; saveApp(); renderUsers();
+};
+
+const SET_FIELDS = [["sStamp", "InvoiceStampMm"], ["sFoc", "FocPerRooms"], ["sPark", "ParkingMinRooms"], ["sConn", "ConnectedHolidayExtra"], ["sFour", "FourBedExtra"], ["sOrder", "PriceHotelOrder"], ["sPctF", "FitDepositPercent"], ["sPctD", "DomesticDepositPercent"], ["sPctS", "StudentDepositPercent"]];
+for (const [id, key] of SET_FIELDS) $(id).addEventListener("change", () => {
+  S.app.settings[key] = id === "sOrder" ? $(id).value : (+$(id).value || 0); saveApp();
+});
+
+function renderHotelForm() {
+  const hs = S.app.hotels;
+  if (!hotelById(editHotelId)) editHotelId = hs[0]?.id || "";
+  const pick = $("hotelPick"); pick.innerHTML = "";
+  for (const h of hs) {
+    const b = document.createElement("button"); b.className = "btn sm" + (h.id === editHotelId ? " on" : ""); b.textContent = h.Name || "（未命名）";
+    b.onclick = () => { editHotelId = h.id; renderHotelForm(); };
+    pick.appendChild(b);
+  }
+  const h = hotelById(editHotelId), form = $("hotelForm"); form.innerHTML = "";
+  if (!h) return;
+  for (const [k, label] of HOTEL_FIELDS) {
+    const l = document.createElement("span"); l.className = "lbl"; l.textContent = label;
+    const i = document.createElement("input"); i.type = "text"; i.value = h[k] || "";
+    i.addEventListener("input", () => { h[k] = i.value; saveApp(); if (k === "Name") { const b = pick.children[hs.indexOf(h)]; if (b) b.textContent = i.value || "（未命名）"; } });
+    form.append(l, i);
+  }
+  $("logoImg").src = S.images[`${h.id}-logo`] || ""; $("logoImg").style.display = S.images[`${h.id}-logo`] ? "" : "none";
+  $("stampImg").src = S.images[`${h.id}-stamp`] || ""; $("stampImg").style.display = S.images[`${h.id}-stamp`] ? "" : "none";
+  $("addHotel").disabled = hs.length >= 4; $("delHotel").disabled = hs.length <= 1;
+}
+$("addHotel").onclick = () => { if (S.app.hotels.length >= 4) return; const h = defaultHotel("新飯店"); S.app.hotels.push(h); editHotelId = h.id; saveApp(); renderHotelForm(); };
+$("delHotel").onclick = () => {
+  const h = hotelById(editHotelId); if (!h || S.app.hotels.length <= 1) return;
+  const b = $("delHotel");
+  if (b.dataset.sure !== h.id) { b.dataset.sure = h.id; b.textContent = `確定刪除「${h.Name}」？`; setTimeout(() => { b.dataset.sure = ""; b.textContent = "刪除這間"; }, 4000); return; }
+  b.dataset.sure = ""; b.textContent = "刪除這間";
+  S.app.hotels = S.app.hotels.filter(x => x !== h); saveApp(); renderHotelForm();
+};
+for (const [id, kind, max] of [["logoFile", "logo", 900], ["stampFile", "stamp", 700]]) $(id).addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { const url = await fileToDataUrl(f, max); await saveImage(editHotelId, kind, url); renderHotelForm(); toast("圖片已存到共用資料"); }
+  catch { toast("這個圖片讀不到，請換一個檔案"); }
+});
+
+// ---- 房價設定（每間飯店）：國旅、學生團、散客 ----
+let priceHotelId = "";
+function renderPrices() {
+  const hs = S.app.hotels;
+  if (!hotelById(priceHotelId)) priceHotelId = sortedHotels()[0]?.id || hs[0]?.id || "";
+  const pick = $("priceHotelPick"); pick.innerHTML = "";
+  for (const h of hs) { const b = document.createElement("button"); b.className = "btn sm" + (h.id === priceHotelId ? " on" : ""); b.textContent = h.Name || "（未命名）"; b.onclick = () => { priceHotelId = h.id; renderPrices(); }; pick.appendChild(b); }
+  const h = hotelById(priceHotelId), box = $("priceGrids"); if (!h) { box.innerHTML = ""; return; }
+  const inp = (path, v, dis) => `<input type="number" min="0" step="50" data-p="${path}" value="${esc(+v || 0)}"${dis ? " disabled" : ""}>`;
+  let html = `<p class="note" style="margin-top:12px"><b style="color:var(--accent)">國旅房價（每間）</b>　三床房 = 四人房價</p>
+    <div class="pgrid" style="grid-template-columns:6.5em repeat(5,96px)"><span></span>${DOM_ROOMS.map(n => `<span class="h">${n}</span>`).join("")}`;
+  for (const t of TIERS) { const p = tierPrice(h, t); html += `<span>${t}</span>${["D", "T", "T3", "T4"].map(k => inp(`dom|${t}|${k}`, p[k])).join("")}${inp("", p.T4, true)}`; }
+  html += `</div><p class="note" style="margin-top:16px"><b style="color:var(--accent)">學生團房價（每人）</b>　平日用平日價；假日、連假、春節、特殊都用假日價</p>
+    <div class="pgrid" style="grid-template-columns:6.5em 96px 3em 96px"><span>平日</span>${inp("stu|StudentWeekday", h.StudentWeekday)}<span style="text-align:right">假日</span>${inp("stu|StudentHoliday", h.StudentHoliday)}</div>
+    <p class="note" style="margin-top:16px"><b style="color:var(--accent)">散客房價（每間）</b>　春節、特殊沒有固定房價，在「編輯每晚價別」自行輸入</p>
+    <div class="pgrid" style="grid-template-columns:6.5em repeat(7,86px)"><span></span>${FIT_TYPES.map(n => `<span class="h">${n}</span>`).join("")}`;
+  for (const t of ["平日", "假日", "連續假日"]) { const p = fitPrice(h, t); html += `<span>${t}</span>${FIT_KEYS.map(k => inp(`fit|${t}|${k}`, p[k])).join("")}`; }
+  box.innerHTML = html + "</div>";
+}
+$("priceGrids").addEventListener("input", e => {
+  const path = e.target.dataset.p; if (!path) return;
+  const h = hotelById(priceHotelId); if (!h) return;
+  const v = Math.max(0, +e.target.value || 0), [kind, a, b] = path.split("|");
+  if (kind === "dom") { tierPrice(h, a)[b] = v; if (b === "T4") { const sib = e.target.nextElementSibling; if (sib) sib.value = v; } }
+  else if (kind === "stu") h[a] = v;
+  else fitPrice(h, a)[b] = v;
+  saveApp();
+});
+document.querySelectorAll("[data-txt]").forEach(b => b.onclick = () => editTextSetting(b.dataset.txt, b.textContent));
+
+// ---- 備份 / 還原（獨立網站）----
+if (STANDALONE) $("backupBox").style.display = "";
+$("backupBtn").onclick = async () => {
+  const saved = {}; for (const k of ["domestic", "student", "fit"]) saved[k] = await idbGet("saved." + k, []);
+  const data = { kind: "hotel-billing-backup", v: 1, at: Date.now(), app: S.app, excel: S.excel, images: S.images, saved };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  a.download = `帳單系統備份_${ymd(today()).replace(/\//g, "")}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+};
+$("restoreFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (j.kind !== "hotel-billing-backup") throw new Error("這不是帳單系統的備份檔");
+    S.app = normalizeApp(j.app); await idbSet("app", S.app);
+    if (j.excel) { S.excel = j.excel; await idbSet("excel", j.excel); }
+    S.images = j.images || {}; S.imgCache = {};
+    for (const [k, v] of Object.entries(S.images)) await idbSet("img." + k, v);
+    for (const [k, L] of Object.entries(j.saved || {})) { await idbSet("saved." + k, L); savedCache[k] = L; }
+    App.onData(); renderData();
+    showMsg("還原完成", "飯店資料、房價、Excel 旅行社資料、LOGO、發票章、已存帳單都已還原到這台電腦。");
+  } catch (err) { showMsg("無法還原", String(err?.message || err)); }
+});
+
+$("xFile").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) importExcel(f, $("xPwd").value); });
+
+// 從電腦版 data.json 搬資料
+$("importJson").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!Array.isArray(j.Hotels)) throw new Error("這不是電腦版的 data.json");
+    const keep = new Map(S.app.hotels.map(h => [h.Name, h.id]));
+    S.app.hotels = j.Hotels.slice(0, 4).map(h => { const x = Object.assign(defaultHotel(h.Name), h); delete x.LogoPath; delete x.InvoiceStampPath; delete x.QuoteImagePath; x.id = keep.get(h.Name) || uid(); return x; });
+    const s = j.Settings || {};
+    for (const k of ["HolidayDays", "ConnectedHolidayExtra", "FourBedExtra", "ParkingMinRooms", "PriceHotelOrder", "InvoiceStampMm", "FocPerRooms", "DomesticDriverPerRooms", "Users", "ConfirmName", "MarginTop", "MarginBottom", "MarginLeft", "MarginRight", "FitPolicy", "DomesticDepositNotes", "StudentDepositNotes"])
+      if (s[k] !== undefined) S.app.settings[k] = s[k];
+    saveApp(); renderData();
+    showMsg("搬資料完成", `已搬過來：飯店 ${S.app.hotels.length} 間、使用者 ${(S.app.settings.Users || []).length} 位、各項設定。\nLOGO 和發票章請在「飯店資料」重新選一次圖片。\nExcel 房價檔請在「Excel 資料來源」選一次。`);
+  } catch (err) { showMsg("無法讀取", String(err?.message || err)); }
+});
+
+function renderData() {
+  const st = S.app.settings;
+  for (const [id, key] of SET_FIELDS) if (document.activeElement !== $(id)) $(id).value = st[key] ?? "";
+  renderUsers(); renderHotelForm();
+  if (!document.activeElement?.closest("#priceGrids")) renderPrices();
+  const xs = $("xStatus");
+  if (!xs.textContent.startsWith("讀取中") && !xs.textContent.startsWith("解密中") && !xs.textContent.startsWith("存到")) {
+    // 讀取成功只顯示「已讀取」，滑鼠移上去看詳細
+    xs.textContent = S.excel.ok ? "已讀取" : (S.excel.status || "尚未讀取 Excel");
+    xs.title = S.excel.ok ? S.excel.status + (S.excel.mapText ? "\n" + S.excel.mapText : "") : "";
+    xs.className = "status" + (S.excel.ok ? " ok" : "");
+  }
+}
+
+// ======================================================================
+// 啟動
+// ======================================================================
+const App = {
+  onData() {
+    if (!S.ready) return;
+    renderWho();
+    if ($("v-data").classList.contains("on")) {
+      // 正在打字的欄位不要被重畫打斷
+      if (!document.activeElement?.closest("#hotelForm")) renderData(); else renderUsers();
+    } else { renderHotelBtns(); renderPriceHotels(); }
+    rebuild();
+  },
+  redraw
+};
+window.addEventListener("resize", () => { if ($("mPreview").classList.contains("on")) drawPreview(); });
+
+(async () => {
+  for (const k in TABS) { const t = TABS[k]; if (t.B.paste && t.B.paste.trim()) t.rec = parseGroup(t.B.paste).rec || null; }
+  renderWho();
+  try { await Promise.race([Promise.all([document.fonts.load(F(14)), document.fonts.load(F(14, 1))]), new Promise(r => setTimeout(r, 2500))]); } catch { }
+  const startTab = lsGet("hb.tab", "group");
+  K = TABS[startTab] ? startTab : "group";
+  renderCards(); renderHotelBtns(); rebuild();
+  await connectDb();
+  switchTab(K);
+  if (!me() && (S.app.settings.Users || []).length) openUserPicker();
+  if (typeof XLSX === "undefined") toast("讀 Excel 的元件沒有載入，請確認網路後重新整理");
+})();
+}
+</script>
+</body>
+</html>
