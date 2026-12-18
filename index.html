@@ -1145,6 +1145,7 @@ function txt(s, font, color, x, y, w, h, fmt = "L") {
   }
   g.restore(); g.textAlign = "left";
 }
+function hiR(x, y, w, h, r) { fillR(x, y, w, h, r, "#fdebe5"); g.strokeStyle = C.coral; g.lineWidth = 1.6; g.beginPath(); g.roundRect(x + .8, y + .8, w - 1.6, h - 1.6, Math.min(r, h / 2)); g.stroke(); }
 function fillR(x, y, w, h, r, color) { g.fillStyle = color; g.beginPath(); g.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2)); g.fill(); }
 function line(x1, y1, x2, y2, color = C.line, wd = 1) { g.strokeStyle = color; g.lineWidth = wd; g.beginPath(); g.moveTo(x1, y1 + .5); g.lineTo(x2, y2 + .5); g.stroke(); }
 function field(x, y, w, label, value, font) { txt(label, f12, C.muted, x, y, w, 18); txt(value, font, C.text, x, y + 18, w, 30); }
@@ -1237,12 +1238,12 @@ function formatTax(raw) {
 function drawAgency(y) {
   const dd = P.data || {}, A = P.agency || {}, badge = !!dd.QuoteBadge || !!dd.SpringSlip, aw = badge ? W - 262 : W;
   if (dd.QuoteBadge) {
-    fillR(X0 + W - 250, y + 2, 250, 52, 12, C.coral);
-    txt("報價單", f22b, C.white, X0 + W - 250, y + 4, 250, 28, "C");
-    txt("尚未保留訂房", f13b, C.white, X0 + W - 250, y + 30, 250, 22, "C");
+    hiR(X0 + W - 250, y + 2, 250, 52, 12);
+    txt("報價單", f22b, C.text, X0 + W - 250, y + 4, 250, 28, "C");
+    txt("尚未保留訂房", f13b, C.text, X0 + W - 250, y + 30, 250, 22, "C");
   } else if (dd.SpringSlip) {
-    fillR(X0 + W - 250, y + 2, 250, 52, 12, C.coral);
-    txt("春節訂金單", f26b, C.white, X0 + W - 250, y + 2, 250, 52, "C");
+    hiR(X0 + W - 250, y + 2, 250, 52, 12);
+    txt("春節訂金單", f26b, C.text, X0 + W - 250, y + 2, 250, 52, "C");
   }
   txt(A.Name, f22b, C.text, X0, y, aw, 32);
   let yy = y + 34;
@@ -1409,14 +1410,14 @@ function drawNotes(d, y) {
       fillR(tx, y, totW, sh, 12, C.soft);
       txt("總房費", f11, C.muted, tx + 12, y + 5, 120, 18);
       txt("$" + num(tot.total), f16b, C.text, tx + 8, y + 30, totW - 18, 28, "R");
-      fillR(dx, y, depW, sh, 12, C.coral);
-      txt(`應付訂金（${depositPct(d)}%）`, f13b, C.white, dx + 12, y + 5, depW - 16, 18);
-      txt("$" + num(due), f22b, C.white, dx + 6, y + 24, depW - 16, 34, "R");
+      hiR(dx, y, depW, sh, 12);
+      txt(`應付訂金（${depositPct(d)}%）`, f13b, C.text, dx + 12, y + 5, depW - 16, 18);
+      txt("$" + num(due), f22b, C.text, dx + 6, y + 24, depW - 16, 34, "R");
     } else {
-      fillR(tx, y, totW, sh, 12, C.coral);
-      txt("總房費", f13b, C.white, tx + 14, y + 5, 120, 18);
-      txt("$" + num(tot.total), f22b, C.white, tx + 10, y + 20, totW - 24, 30, "R");
-      txt("請於入住日前匯清房費，謝謝！", f13b, C.white, tx + 10, y + 50, totW - 20, 20, "R");
+      hiR(tx, y, totW, sh, 12);
+      txt("總房費", f13b, C.text, tx + 14, y + 5, 120, 18);
+      txt("$" + num(tot.total), f22b, C.text, tx + 10, y + 20, totW - 24, 30, "R");
+      txt("請於入住日前匯清房費，謝謝！", f13b, C.text, tx + 10, y + 50, totW - 20, 20, "R");
       fillR(dx, y, depW, sh, 12, C.soft);
       txt("訂金", f11, C.muted, dx + 10, y + 5, 70, 16);
       txt(num(d.Deposit), f14b, C.text, dx + 6, y + 30, depW - 16, 26, "R");
@@ -1570,17 +1571,17 @@ function drawFitTop(d, y) {
     fillR(...rc[0], 12, C.soft);
     txt("總金額", f11, C.muted, tX + 12, y + 5, 120, 18);
     txt("$" + num(tot.total), f16b, C.text, tX + 6, y + 30, tW - 16, 28, "R");
-    fillR(...rc[1], 12, C.coral);
-    txt(`應付訂金（${depositPct(d)}%）`, f13b, C.white, rc[1][0] + 12, y + 5, rc[1][2] - 16, 18);
-    txt("$" + num(due), f22b, C.white, rc[1][0] + 6, y + 24, rc[1][2] - 16, 34, "R");
+    hiR(...rc[1], 12);
+    txt(`應付訂金（${depositPct(d)}%）`, f13b, C.text, rc[1][0] + 12, y + 5, rc[1][2] - 16, 18);
+    txt("$" + num(due), f22b, C.text, rc[1][0] + 6, y + 24, rc[1][2] - 16, 34, "R");
     fillR(...rc[2], 12, C.cream);
     txt(`訂金匯入期限為「${d.DepositDeadline || "＿＿＿"}」止，逾期未匯訂金，將自動取消訂房。`, f13b, C.creamDark, rc[2][0] + 12, y + 8, rc[2][2] - 22, sh - 16, "WC");
   } else {
-    fillR(...rc[0], 12, C.coral);
-    txt("總金額", f13b, C.white, tX + 14, y + 5, 120, 18);
-    txt("$" + num(tot.total), f22b, C.white, tX + 10, y + 20, tW - 24, 30, "R");
+    hiR(...rc[0], 12);
+    txt("總金額", f13b, C.text, tX + 14, y + 5, 120, 18);
+    txt("$" + num(tot.total), f22b, C.text, tX + 10, y + 20, tW - 24, 30, "R");
     if (!quoteOnly) {
-      txt("請於入住日前匯清房費，謝謝！", f13b, C.white, tX + 10, y + 50, tW - 20, 20, "R");
+      txt("請於入住日前匯清房費，謝謝！", f13b, C.text, tX + 10, y + 50, tW - 20, 20, "R");
       const [dX, , dW] = rc[1], [bX, , bW] = rc[2];
       fillR(...rc[1], 12, C.soft);
       txt("訂金", f11, C.muted, dX + 12, y + 5, 70, 16);
